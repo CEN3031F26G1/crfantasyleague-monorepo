@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/subtle"
@@ -15,8 +16,11 @@ import (
 	"strings"
 	"time"
 
+	"crfantasyleague/backend/database"
+
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/joho/godotenv"
 	"golang.org/x/oauth2"
 )
@@ -66,11 +70,19 @@ type appConfig struct {
 	SecureCookies  bool
 	DiscordUserURL string
 	OAuth          *oauth2.Config
+	DB             *pgxpool.Pool
+	Leagues        database.LeagueStore
 }
 
 func setCookie(c *gin.Context, name, value, path string, maxAge int, secure bool) {
 	c.SetSameSite(http.SameSiteLaxMode)
 	c.SetCookie(name, value, maxAge, path, "", secure, true)
+}
+
+func trustedBrowserRequest(c *gin.Context, frontend string) bool {
+	origin := c.GetHeader("Origin")
+	return (origin == "" || origin == frontend) &&
+		c.GetHeader("Sec-Fetch-Site") != "cross-site"
 }
 
 func newRouter(config appConfig, key *rsa.PrivateKey) *gin.Engine {
@@ -142,6 +154,20 @@ func newRouter(config appConfig, key *rsa.PrivateKey) *gin.Engine {
 		if user.Avatar != "" {
 			avatarURL = fmt.Sprintf("https://cdn.discordapp.com/avatars/%s/%s.png?size=128", url.PathEscape(user.ID), url.PathEscape(user.Avatar))
 		}
+		if config.DB != nil {
+			if err := database.SaveDiscordUser(
+				ctx,
+				config.DB,
+				user.ID,
+				user.Username,
+				user.GlobalName,
+				avatarURL,
+			); err != nil {
+				log.Printf("Failed to save Discord user: %v", err)
+				loginError(c, "unavailable")
+				return
+			}
+		}
 		claims := sessionClaims{
 			Username: user.Username, GlobalName: user.GlobalName, AvatarURL: avatarURL,
 			RegisteredClaims: jwt.RegisteredClaims{
@@ -162,12 +188,7 @@ func newRouter(config appConfig, key *rsa.PrivateKey) *gin.Engine {
 	r.POST("/auth/logout", func(c *gin.Context) {
 		// Cookies authenticate requests automatically; require a trusted browser origin
 		// on this state-changing endpoint. Non-browser clients may omit Origin.
-		origin := c.GetHeader("Origin")
-		if origin != "" && origin != frontend {
-			c.AbortWithStatus(http.StatusForbidden)
-			return
-		}
-		if c.GetHeader("Sec-Fetch-Site") == "cross-site" {
+		if !trustedBrowserRequest(c, frontend) {
 			c.AbortWithStatus(http.StatusForbidden)
 			return
 		}
@@ -186,6 +207,54 @@ func newRouter(config appConfig, key *rsa.PrivateKey) *gin.Engine {
 			"globalName": claims.GlobalName, "avatarUrl": claims.AvatarURL,
 			"expiresAt": claims.ExpiresAt.Time.UTC().Format(time.RFC3339),
 		})
+	})
+	api.GET("/leagues", func(c *gin.Context) {
+		if config.Leagues == nil {
+			c.JSON(http.StatusServiceUnavailable, gin.H{"error": "League storage is unavailable"})
+			return
+		}
+		leagues, err := config.Leagues.ListLeagues(c.Request.Context(), c.GetString("userID"))
+		if err != nil {
+			log.Printf("Failed to list leagues: %v", err)
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Could not load leagues"})
+			return
+		}
+		c.JSON(http.StatusOK, leagues)
+	})
+	api.POST("/leagues", func(c *gin.Context) {
+		if !trustedBrowserRequest(c, frontend) {
+			c.AbortWithStatus(http.StatusForbidden)
+			return
+		}
+		var input struct {
+			Name       string `json:"name"`
+			MaxMembers int32  `json:"maxMembers"`
+		}
+		if err := c.ShouldBindJSON(&input); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Provide a league name and member limit"})
+			return
+		}
+		input.Name = strings.TrimSpace(input.Name)
+		if input.Name == "" || input.MaxMembers < 1 {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Provide a league name and a positive member limit"})
+			return
+		}
+		if config.Leagues == nil {
+			c.JSON(http.StatusServiceUnavailable, gin.H{"error": "League storage is unavailable"})
+			return
+		}
+		league, err := config.Leagues.CreateLeague(
+			c.Request.Context(),
+			input.Name,
+			input.MaxMembers,
+			c.GetString("userID"),
+		)
+		if err != nil {
+			log.Printf("Failed to create league: %v", err)
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Could not create league"})
+			return
+		}
+		c.JSON(http.StatusCreated, league)
 	})
 	return r
 }
@@ -226,10 +295,22 @@ func main() {
 	if err != nil {
 		log.Fatal("Could not parse private key: ", err)
 	}
+	databaseURL := os.Getenv("DATABASE_URL")
+	if databaseURL == "" {
+		log.Fatal("DATABASE_URL is required")
+	}
+	dbContext, cancelDBConnect := context.WithTimeout(context.Background(), 5*time.Second)
+	db, err := database.Connect(dbContext, databaseURL)
+	cancelDBConnect()
+	if err != nil {
+		log.Fatal("Could not connect to PostgreSQL: ", err)
+	}
+	defer db.Close()
 	// Bound OAuth exchange requests as well as Discord profile requests.
 	http.DefaultClient.Timeout = 15 * time.Second
 	r := newRouter(appConfig{
 		FrontendURL: frontend, SecureCookies: callback.Scheme == "https",
+		DB: db, Leagues: database.NewLeagueStore(db),
 		DiscordUserURL: "https://discord.com/api/users/@me",
 		OAuth: &oauth2.Config{
 			ClientID:     envOr("DISCORD_CLIENT_ID", "1565415990093684767"),

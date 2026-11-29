@@ -1,0 +1,18 @@
+services:
+  postgres:
+    image: postgres:17
+    container_name: crfl-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: crfl
+      POSTGRES_PASSWORD: crfl_dev_password
+      POSTGRES_DB: crfantasyleague
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./backend/database/db_migrate/initial_tables.sql:/docker-entrypoint-initdb.d/001_initial_tables.sql:ro
+      - ./backend/database/db_migrate/player_info.sql:/docker-entrypoint-initdb.d/002_player_info.sql:ro
+
+volumes:
+  postgres_data:

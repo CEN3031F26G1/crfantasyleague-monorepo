@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/rsa"
 	"encoding/json"
@@ -11,12 +12,18 @@ import (
 	"testing"
 	"time"
 
+	"crfantasyleague/backend/database"
+
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
 	"golang.org/x/oauth2"
 )
 
 func testApp(t *testing.T) (*gin.Engine, *rsa.PrivateKey) {
+	return testAppWithLeagueStore(t, nil)
+}
+
+func testAppWithLeagueStore(t *testing.T, leagueStore database.LeagueStore) (*gin.Engine, *rsa.PrivateKey) {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
@@ -45,11 +52,38 @@ func testApp(t *testing.T) (*gin.Engine, *rsa.PrivateKey) {
 	t.Cleanup(discord.Close)
 	return newRouter(appConfig{
 		FrontendURL: "http://localhost:5173", DiscordUserURL: discord.URL + "/me",
+		Leagues: leagueStore,
 		OAuth: &oauth2.Config{
 			ClientID: "test-client", ClientSecret: "test-secret", RedirectURL: "http://localhost:8080/auth/callback", Scopes: []string{"identify"},
 			Endpoint: oauth2.Endpoint{AuthURL: discord.URL + "/authorize", TokenURL: discord.URL + "/token"},
 		},
 	}, key), key
+}
+
+type memoryLeagueStore struct {
+	leagues []database.League
+	ownerID string
+}
+
+func (store *memoryLeagueStore) CreateLeague(
+	_ context.Context,
+	name string,
+	maxMembers int32,
+	ownerID string,
+) (database.League, error) {
+	store.ownerID = ownerID
+	league := database.League{
+		ID: "42", Name: name, MaxMembers: maxMembers, MemberCount: 1,
+	}
+	store.leagues = append([]database.League{league}, store.leagues...)
+	return league, nil
+}
+
+func (store *memoryLeagueStore) ListLeagues(_ context.Context, userID string) ([]database.League, error) {
+	if userID != store.ownerID {
+		return []database.League{}, nil
+	}
+	return store.leagues, nil
 }
 
 func TestOAuthRoundTrip(t *testing.T) {
@@ -210,5 +244,63 @@ func TestSecureCookies(t *testing.T) {
 	setCookie(c, sessionCookie, "example", "/", 100, true)
 	if cookies := rec.Result().Cookies(); len(cookies) != 1 || !cookies[0].Secure || !cookies[0].HttpOnly {
 		t.Fatal("HTTPS session cookie must be Secure and HttpOnly")
+	}
+}
+
+func TestLeagueCreationAddsCreatorAndListsMembership(t *testing.T) {
+	store := &memoryLeagueStore{}
+	router, key := testAppWithLeagueStore(t, store)
+	raw, err := jwt.NewWithClaims(jwt.SigningMethodRS256, sessionClaims{
+		RegisteredClaims: jwt.RegisteredClaims{
+			Subject:   "12345",
+			Issuer:    "crfantasyleague",
+			ExpiresAt: jwt.NewNumericDate(time.Now().Add(time.Hour)),
+		},
+	}).SignedString(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	invalid := httptest.NewRequest(http.MethodPost, "/api/leagues", strings.NewReader(
+		`{"name":"Crown Club","maxMembers":0}`,
+	))
+	invalid.AddCookie(&http.Cookie{Name: sessionCookie, Value: raw})
+	invalid.Header.Set("Origin", "http://localhost:5173")
+	invalidResponse := httptest.NewRecorder()
+	router.ServeHTTP(invalidResponse, invalid)
+	if invalidResponse.Code != http.StatusBadRequest {
+		t.Fatalf("invalid member limit returned %d", invalidResponse.Code)
+	}
+
+	create := httptest.NewRequest(http.MethodPost, "/api/leagues", strings.NewReader(
+		`{"name":" Crown Club ","maxMembers":6}`,
+	))
+	create.AddCookie(&http.Cookie{Name: sessionCookie, Value: raw})
+	create.Header.Set("Origin", "http://localhost:5173")
+	createResponse := httptest.NewRecorder()
+	router.ServeHTTP(createResponse, create)
+	var created database.League
+	if err := json.Unmarshal(createResponse.Body.Bytes(), &created); err != nil {
+		t.Fatal(err)
+	}
+	if createResponse.Code != http.StatusCreated ||
+		created.ID != "42" ||
+		created.Name != "Crown Club" ||
+		created.MaxMembers != 6 ||
+		created.MemberCount != 1 ||
+		store.ownerID != "12345" {
+		t.Fatalf("unexpected create result: %d %s owner=%q", createResponse.Code, createResponse.Body.String(), store.ownerID)
+	}
+
+	list := httptest.NewRequest(http.MethodGet, "/api/leagues", nil)
+	list.AddCookie(&http.Cookie{Name: sessionCookie, Value: raw})
+	listResponse := httptest.NewRecorder()
+	router.ServeHTTP(listResponse, list)
+	var leagues []database.League
+	if err := json.Unmarshal(listResponse.Body.Bytes(), &leagues); err != nil {
+		t.Fatal(err)
+	}
+	if listResponse.Code != http.StatusOK || len(leagues) != 1 || leagues[0].ID != created.ID {
+		t.Fatalf("unexpected league list: %d %s", listResponse.Code, listResponse.Body.String())
 	}
 }

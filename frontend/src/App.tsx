@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 import "./arena.css";
 import { useAuth } from "./auth";
+import LeaguePage from "./LeaguePage";
 import {
   DiscordIcon,
   ExternalAnchor,
@@ -105,7 +106,11 @@ function AccountMenu() {
 
 function Header() {
   const { pathname } = useLocation();
-  const arena = pathname === "/" || pathname === "/players" || pathname === "/login";
+  const arena =
+    pathname === "/" ||
+    pathname === "/players" ||
+    pathname === "/leagues" ||
+    pathname === "/login";
   return (
     <header className={arena ? "site-header arena-header" : "site-header"}>
       <div className="header-inner">
@@ -129,6 +134,14 @@ function Header() {
             }
           >
             Players<span className="nav-count">16</span>
+          </NavLink>
+          <NavLink
+            to="/leagues"
+            className={({ isActive }) =>
+              isActive ? "nav-link active" : "nav-link"
+            }
+          >
+            Leagues
           </NavLink>
         </nav>
         <div className="header-account">
@@ -471,7 +484,7 @@ function NotFound() {
 export default function App() {
   const { pathname } = useLocation();
   useEffect(() => {
-    document.title = `${pathname === "/players" ? "Player catalog" : pathname === "/login" ? "Sign in" : "Your roster. Their moment."} — Royale Fantasy`;
+    document.title = `${pathname === "/players" ? "Player catalog" : pathname === "/leagues" ? "My leagues" : pathname === "/login" ? "Sign in" : "Your roster. Their moment."} — Royale Fantasy`;
     if (pathname === "/" && window.location.hash === "#how-it-works") {
       document.getElementById("how-it-works")?.scrollIntoView();
     } else {
@@ -489,6 +502,7 @@ export default function App() {
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/players" element={<Catalog />} />
+          <Route path="/leagues" element={<LeaguePage />} />
           <Route path="/login" element={<Login />} />
           <Route path="*" element={<NotFound />} />
         </Routes>

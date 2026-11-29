@@ -6,10 +6,35 @@ import App from "../App";
 import { AuthProvider } from "../auth";
 import { players } from "../components";
 
-function mount(path = "/", signedIn = false) {
-  const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
-    if (String(input) === "/auth/logout")
-      return new Response(null, { status: 204 });
+type TestLeague = {
+  id: string;
+  name: string;
+  maxMembers: number;
+  memberCount: number;
+};
+
+function mount(path = "/", signedIn = false, leagues: TestLeague[] = []) {
+  const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    if (url === "/auth/logout") return new Response(null, { status: 204 });
+    if (url === "/api/leagues") {
+      if (!signedIn) return new Response(null, { status: 401 });
+      if (init?.method === "POST") {
+        const request = JSON.parse(String(init.body)) as {
+          name: string;
+          maxMembers: number;
+        };
+        const league = {
+          id: "42",
+          name: request.name,
+          maxMembers: request.maxMembers,
+          memberCount: 1,
+        };
+        leagues.unshift(league);
+        return Response.json(league, { status: 201 });
+      }
+      return Response.json(leagues);
+    }
     return signedIn
       ? Response.json({
           userID: "123",
@@ -21,14 +46,14 @@ function mount(path = "/", signedIn = false) {
       : new Response(null, { status: 401 });
   });
   vi.stubGlobal("fetch", fetchMock);
-  render(
+  const view = render(
     <MemoryRouter initialEntries={[path]}>
       <AuthProvider>
         <App />
       </AuthProvider>
     </MemoryRouter>,
   );
-  return fetchMock;
+  return { fetchMock, unmount: view.unmount };
 }
 
 describe("public frontend", () => {
@@ -129,7 +154,7 @@ describe("public frontend", () => {
 
 describe("authentication UI", () => {
   it("replaces sign in with a profile menu and logs out without gating the catalog", async () => {
-    const fetchMock = mount("/players", true);
+    const { fetchMock } = mount("/players", true);
     const user = userEvent.setup();
     await user.click(
       await screen.findByRole("button", { name: /Account menu for Arena Fan/ }),
@@ -183,5 +208,39 @@ describe("authentication UI", () => {
     expect(
       screen.getByRole("button", { name: "Try again" }),
     ).toBeInTheDocument();
+  });
+});
+
+describe("league creation", () => {
+  it("creates a league with its first member and reloads the account list", async () => {
+    const persistedLeagues: TestLeague[] = [];
+    const { fetchMock, unmount } = mount("/leagues", true, persistedLeagues);
+    const user = userEvent.setup();
+
+    await screen.findByRole("heading", { name: "My leagues" });
+    await user.type(screen.getByLabelText("League name"), "Crown Club");
+    await user.type(screen.getByLabelText("Member limit"), "6");
+    await user.click(screen.getByRole("button", { name: "Create league" }));
+
+    expect(await screen.findByText("Crown Club created.")).toBeInTheDocument();
+    expect(screen.getByText("1 of 6 members")).toBeInTheDocument();
+
+    const post = fetchMock.mock.calls.find(
+      ([url, init]) => String(url) === "/api/leagues" && init?.method === "POST",
+    );
+    expect(post).toBeDefined();
+    expect(JSON.parse(String(post?.[1]?.body))).toEqual({
+      name: "Crown Club",
+      maxMembers: 6,
+    });
+
+    unmount();
+    const reloaded = mount("/leagues", true, persistedLeagues);
+    expect(await screen.findByText("1 of 6 members")).toBeInTheDocument();
+    expect(
+      reloaded.fetchMock.mock.calls.filter(
+        ([url, init]) => String(url) === "/api/leagues" && !init?.method,
+      ),
+    ).toHaveLength(1);
   });
 });
