@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -221,6 +222,19 @@ func newRouter(config appConfig, key *rsa.PrivateKey) *gin.Engine {
 		}
 		c.JSON(http.StatusOK, leagues)
 	})
+	api.GET("/leagues/public", func(c *gin.Context) {
+		if config.Leagues == nil {
+			c.JSON(http.StatusServiceUnavailable, gin.H{"error": "League storage is unavailable"})
+			return
+		}
+		leagues, err := config.Leagues.ListPublicLeagues(c.Request.Context(), c.GetString("userID"))
+		if err != nil {
+			log.Printf("Failed to list public leagues: %v", err)
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Could not load public leagues"})
+			return
+		}
+		c.JSON(http.StatusOK, leagues)
+	})
 	api.POST("/leagues", func(c *gin.Context) {
 		if !trustedBrowserRequest(c, frontend) {
 			c.AbortWithStatus(http.StatusForbidden)
@@ -255,6 +269,39 @@ func newRouter(config appConfig, key *rsa.PrivateKey) *gin.Engine {
 			return
 		}
 		c.JSON(http.StatusCreated, league)
+	})
+	api.POST("/leagues/:id/join", func(c *gin.Context) {
+		if !trustedBrowserRequest(c, frontend) {
+			c.AbortWithStatus(http.StatusForbidden)
+			return
+		}
+		leagueID, err := strconv.ParseInt(c.Param("id"), 10, 64)
+		if err != nil || leagueID < 1 {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Provide a valid league ID"})
+			return
+		}
+		if config.Leagues == nil {
+			c.JSON(http.StatusServiceUnavailable, gin.H{"error": "League storage is unavailable"})
+			return
+		}
+		league, err := config.Leagues.JoinPublicLeague(
+			c.Request.Context(),
+			leagueID,
+			c.GetString("userID"),
+		)
+		switch {
+		case errors.Is(err, database.ErrLeagueNotFound), errors.Is(err, database.ErrPrivateLeague):
+			c.JSON(http.StatusNotFound, gin.H{"error": "Public league not found"})
+		case errors.Is(err, database.ErrAlreadyMember):
+			c.JSON(http.StatusConflict, gin.H{"error": "You have already joined this league"})
+		case errors.Is(err, database.ErrLeagueFull):
+			c.JSON(http.StatusConflict, gin.H{"error": "This league is full"})
+		case err != nil:
+			log.Printf("Failed to join public league: %v", err)
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Could not join league"})
+		default:
+			c.JSON(http.StatusOK, league)
+		}
 	})
 	return r
 }

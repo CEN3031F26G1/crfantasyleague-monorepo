@@ -13,10 +13,40 @@ type TestLeague = {
   memberCount: number;
 };
 
-function mount(path = "/", signedIn = false, leagues: TestLeague[] = []) {
+function mount(
+  path = "/",
+  signedIn = false,
+  leagues: TestLeague[] = [],
+  publicLeagues: TestLeague[] = [],
+) {
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     if (url === "/auth/logout") return new Response(null, { status: 204 });
+    if (url === "/api/leagues/public") {
+      if (!signedIn) return new Response(null, { status: 401 });
+      return Response.json(
+        publicLeagues.filter(
+          (publicLeague) =>
+            !leagues.some((league) => league.id === publicLeague.id),
+        ),
+      );
+    }
+    const joinMatch = url.match(/^\/api\/leagues\/(\d+)\/join$/);
+    if (joinMatch && init?.method === "POST") {
+      if (!signedIn) return new Response(null, { status: 401 });
+      const league = publicLeagues.find(
+        (publicLeague) => publicLeague.id === joinMatch[1],
+      );
+      if (!league || leagues.some((member) => member.id === league.id)) {
+        return Response.json({ error: "Public league not found" }, { status: 404 });
+      }
+      if (league.memberCount >= league.maxMembers) {
+        return Response.json({ error: "This league is full" }, { status: 409 });
+      }
+      const joinedLeague = { ...league, memberCount: league.memberCount + 1 };
+      leagues.unshift(joinedLeague);
+      return Response.json(joinedLeague);
+    }
     if (url === "/api/leagues") {
       if (!signedIn) return new Response(null, { status: 401 });
       if (init?.method === "POST") {
@@ -242,5 +272,39 @@ describe("league creation", () => {
         ([url, init]) => String(url) === "/api/leagues" && !init?.method,
       ),
     ).toHaveLength(1);
+  });
+
+  it("joins a public league and shows the membership after reloading", async () => {
+    const persistedLeagues: TestLeague[] = [];
+    const publicLeagues = [
+      { id: "43", name: "Open Arena", maxMembers: 4, memberCount: 2 },
+    ];
+    const { fetchMock, unmount } = mount(
+      "/leagues",
+      true,
+      persistedLeagues,
+      publicLeagues,
+    );
+    const user = userEvent.setup();
+
+    await screen.findByRole("heading", { name: "Explore public leagues" });
+    await user.click(screen.getByRole("button", { name: "Join Open Arena" }));
+
+    expect(await screen.findByText("Open Arena joined.")).toBeInTheDocument();
+    expect(screen.getByText("3 of 4 members")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Join Open Arena" }),
+    ).not.toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/leagues/43/join",
+      expect.objectContaining({ method: "POST", credentials: "include" }),
+    );
+
+    unmount();
+    mount("/leagues", true, persistedLeagues, publicLeagues);
+    expect(await screen.findByText("3 of 4 members")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Join Open Arena" }),
+    ).not.toBeInTheDocument();
   });
 });

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -61,8 +62,12 @@ func testAppWithLeagueStore(t *testing.T, leagueStore database.LeagueStore) (*gi
 }
 
 type memoryLeagueStore struct {
-	leagues []database.League
-	ownerID string
+	leagues       []database.League
+	publicLeagues []database.League
+	ownerID       string
+	joinLeagueID  int64
+	joinUserID    string
+	joinError     error
 }
 
 func (store *memoryLeagueStore) CreateLeague(
@@ -84,6 +89,28 @@ func (store *memoryLeagueStore) ListLeagues(_ context.Context, userID string) ([
 		return []database.League{}, nil
 	}
 	return store.leagues, nil
+}
+
+func (store *memoryLeagueStore) ListPublicLeagues(_ context.Context, _ string) ([]database.League, error) {
+	return store.publicLeagues, nil
+}
+
+func (store *memoryLeagueStore) JoinPublicLeague(
+	_ context.Context,
+	leagueID int64,
+	userID string,
+) (database.League, error) {
+	store.joinLeagueID = leagueID
+	store.joinUserID = userID
+	if store.joinError != nil {
+		return database.League{}, store.joinError
+	}
+	for _, league := range store.publicLeagues {
+		if league.ID == strconv.FormatInt(leagueID, 10) {
+			return league, nil
+		}
+	}
+	return database.League{}, database.ErrLeagueNotFound
 }
 
 func TestOAuthRoundTrip(t *testing.T) {
@@ -302,5 +329,78 @@ func TestLeagueCreationAddsCreatorAndListsMembership(t *testing.T) {
 	}
 	if listResponse.Code != http.StatusOK || len(leagues) != 1 || leagues[0].ID != created.ID {
 		t.Fatalf("unexpected league list: %d %s", listResponse.Code, listResponse.Body.String())
+	}
+}
+
+func TestPublicLeagueDiscoveryAndJoinRoutes(t *testing.T) {
+	store := &memoryLeagueStore{
+		publicLeagues: []database.League{{
+			ID: "43", Name: "Open Arena", MaxMembers: 4, MemberCount: 2,
+		}},
+	}
+	router, key := testAppWithLeagueStore(t, store)
+	raw, err := jwt.NewWithClaims(jwt.SigningMethodRS256, sessionClaims{
+		RegisteredClaims: jwt.RegisteredClaims{
+			Subject:   "12345",
+			Issuer:    "crfantasyleague",
+			ExpiresAt: jwt.NewNumericDate(time.Now().Add(time.Hour)),
+		},
+	}).SignedString(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	discover := httptest.NewRequest(http.MethodGet, "/api/leagues/public", nil)
+	discover.AddCookie(&http.Cookie{Name: sessionCookie, Value: raw})
+	discoverResponse := httptest.NewRecorder()
+	router.ServeHTTP(discoverResponse, discover)
+	var publicLeagues []database.League
+	if err := json.Unmarshal(discoverResponse.Body.Bytes(), &publicLeagues); err != nil {
+		t.Fatal(err)
+	}
+	if discoverResponse.Code != http.StatusOK ||
+		len(publicLeagues) != 1 ||
+		publicLeagues[0].ID != "43" ||
+		publicLeagues[0].MemberCount != 2 {
+		t.Fatalf("unexpected public leagues: %d %s", discoverResponse.Code, discoverResponse.Body.String())
+	}
+
+	join := httptest.NewRequest(http.MethodPost, "/api/leagues/43/join", nil)
+	join.AddCookie(&http.Cookie{Name: sessionCookie, Value: raw})
+	join.Header.Set("Origin", "http://localhost:5173")
+	joinResponse := httptest.NewRecorder()
+	router.ServeHTTP(joinResponse, join)
+	var joined database.League
+	if err := json.Unmarshal(joinResponse.Body.Bytes(), &joined); err != nil {
+		t.Fatal(err)
+	}
+	if joinResponse.Code != http.StatusOK ||
+		joined.ID != "43" ||
+		store.joinLeagueID != 43 ||
+		store.joinUserID != "12345" {
+		t.Fatalf("unexpected join result: %d %s", joinResponse.Code, joinResponse.Body.String())
+	}
+
+	for _, scenario := range []struct {
+		name string
+		err  error
+		want int
+	}{
+		{"private league", database.ErrPrivateLeague, http.StatusNotFound},
+		{"already joined", database.ErrAlreadyMember, http.StatusConflict},
+		{"full league", database.ErrLeagueFull, http.StatusConflict},
+		{"missing league", database.ErrLeagueNotFound, http.StatusNotFound},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			store.joinError = scenario.err
+			request := httptest.NewRequest(http.MethodPost, "/api/leagues/43/join", nil)
+			request.AddCookie(&http.Cookie{Name: sessionCookie, Value: raw})
+			request.Header.Set("Origin", "http://localhost:5173")
+			response := httptest.NewRecorder()
+			router.ServeHTTP(response, request)
+			if response.Code != scenario.want {
+				t.Fatalf("join status = %d, want %d: %s", response.Code, scenario.want, response.Body.String())
+			}
+		})
 	}
 }

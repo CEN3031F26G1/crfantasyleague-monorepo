@@ -12,10 +12,13 @@ type League = {
 export default function LeaguePage() {
   const { user, loading: authLoading } = useAuth();
   const [leagues, setLeagues] = useState<League[]>([]);
+  const [publicLeagues, setPublicLeagues] = useState<League[]>([]);
   const [leaguesLoading, setLeaguesLoading] = useState(false);
+  const [publicLeaguesLoading, setPublicLeaguesLoading] = useState(false);
   const [name, setName] = useState("");
   const [maxMembers, setMaxMembers] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [joiningLeagueId, setJoiningLeagueId] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
@@ -46,9 +49,39 @@ export default function LeaguePage() {
     }
   }, []);
 
+  const loadPublicLeagues = useCallback(async () => {
+    setPublicLeaguesLoading(true);
+    setError("");
+    try {
+      const response = await fetch("/api/leagues/public", {
+        credentials: "include",
+      });
+      if (!response.ok) {
+        throw new Error(
+          response.status === 401
+            ? "Your session expired. Sign in again to find public leagues."
+            : "We couldn’t load public leagues. Please try again.",
+        );
+      }
+      const data: League[] = await response.json();
+      setPublicLeagues(data);
+    } catch (requestError) {
+      setError(
+        requestError instanceof Error
+          ? requestError.message
+          : "We couldn’t load public leagues. Please try again.",
+      );
+    } finally {
+      setPublicLeaguesLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
-    if (user) void loadLeagues();
-  }, [user, loadLeagues]);
+    if (user) {
+      void loadLeagues();
+      void loadPublicLeagues();
+    }
+  }, [user, loadLeagues, loadPublicLeagues]);
 
   async function createLeague(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -93,6 +126,43 @@ export default function LeaguePage() {
       );
     } finally {
       setSubmitting(false);
+    }
+  }
+
+  async function joinLeague(league: League) {
+    setJoiningLeagueId(league.id);
+    setError("");
+    setSuccess("");
+    try {
+      const response = await fetch(
+        `/api/leagues/${encodeURIComponent(league.id)}/join`,
+        {
+          method: "POST",
+          credentials: "include",
+        },
+      );
+      if (!response.ok) {
+        const result: { error?: string } = await response.json();
+        throw new Error(result.error || "We couldn’t join the league.");
+      }
+      const joinedLeague: League = await response.json();
+      setLeagues((currentLeagues) => [
+        joinedLeague,
+        ...currentLeagues.filter((current) => current.id !== joinedLeague.id),
+      ]);
+      setPublicLeagues((currentLeagues) =>
+        currentLeagues.filter((current) => current.id !== joinedLeague.id),
+      );
+      setSuccess(`${joinedLeague.name} joined.`);
+      await Promise.all([loadLeagues(), loadPublicLeagues()]);
+    } catch (requestError) {
+      setError(
+        requestError instanceof Error
+          ? requestError.message
+          : "We couldn’t join the league. Please try again.",
+      );
+    } finally {
+      setJoiningLeagueId(null);
     }
   }
 
@@ -176,6 +246,40 @@ export default function LeaguePage() {
                 )}
               </section>
             </div>
+            <section
+              className="league-list"
+              aria-labelledby="public-league-list-title"
+            >
+              <h2 id="public-league-list-title">Explore public leagues</h2>
+              {publicLeaguesLoading ? (
+                <p className="league-message" role="status">
+                  Loading public leagues…
+                </p>
+              ) : publicLeagues.length ? (
+                <ul>
+                  {publicLeagues.map((league) => (
+                    <li key={league.id} className="league-card">
+                      <h3>{league.name}</h3>
+                      <p>
+                        {league.memberCount} of {league.maxMembers} members
+                      </p>
+                      <button
+                        className="button button-gold"
+                        type="button"
+                        disabled={joiningLeagueId !== null}
+                        onClick={() => void joinLeague(league)}
+                      >
+                        {joiningLeagueId === league.id ? "Joining…" : `Join ${league.name}`}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="league-message">
+                  No public leagues are open to join right now.
+                </p>
+              )}
+            </section>
             {error && (
               <p className="league-feedback error" role="alert">
                 {error}
