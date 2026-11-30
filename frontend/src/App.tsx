@@ -491,7 +491,7 @@ function TeamBuilderRoute() {
     return <Navigate to="/login" replace />;
   }
 
-  return <TeamBuilder />;
+  return <TeamBuilder key={user.userID} userId={user.userID} />;
 }
 
 export default function App() {
