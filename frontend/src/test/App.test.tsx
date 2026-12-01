@@ -308,3 +308,41 @@ describe("league creation", () => {
     ).not.toBeInTheDocument();
   });
 });
+
+describe("league team builder", () => {
+  it("opens from a joined league and keeps each league's roster separate", async () => {
+    localStorage.clear();
+    const user = userEvent.setup();
+    mount("/leagues", true, [], [
+      { id: "1", name: "Crown Club", maxMembers: 8, memberCount: 3 },
+      { id: "2", name: "Friendly Battles", maxMembers: 6, memberCount: 2 },
+    ]);
+
+    await user.click(await screen.findByRole("button", { name: "Join Crown Club" }));
+    await user.click(await screen.findByRole("link", { name: "Build your team in Crown Club" }));
+    expect(await screen.findByRole("heading", { name: "Crown Club roster" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Add Pedro to team" }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    await user.click(screen.getByRole("link", { name: "Back to leagues" }));
+    await user.click(await screen.findByRole("button", { name: "Join Friendly Battles" }));
+    await user.click(await screen.findByRole("link", { name: "Build your team in Friendly Battles" }));
+    const friendRoster = within(await screen.findByRole("region", { name: "Friendly Battles roster" }));
+    expect(friendRoster.getByRole("button", { name: "Save" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Add Mugi to team" }));
+    await user.click(friendRoster.getByRole("button", { name: "Save" }));
+
+    await user.click(screen.getByRole("link", { name: "Back to leagues" }));
+    await user.click(await screen.findByRole("link", { name: "Build your team in Crown Club" }));
+    const crownRoster = within(await screen.findByRole("region", { name: "Crown Club roster" }));
+    expect(crownRoster.getByRole("button", { name: "Edit" })).toBeEnabled();
+    expect(crownRoster.getByText("Pedro")).toBeInTheDocument();
+    expect(crownRoster.queryByText("Mugi")).toBeNull();
+  });
+
+  it("does not open the builder for a league the user has not joined", async () => {
+    mount("/leagues/42/team", true);
+    expect(await screen.findByText("Join this league before building a team.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+  });
+});

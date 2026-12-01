@@ -1,13 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "./auth";
-
-type League = {
-  id: string;
-  name: string;
-  maxMembers: number;
-  memberCount: number;
-};
+import { fetchJoinedLeagues, type League } from "./leagues";
 
 export default function LeaguePage() {
   const { user, loading: authLoading } = useAuth();
@@ -26,18 +20,7 @@ export default function LeaguePage() {
     setLeaguesLoading(true);
     setError("");
     try {
-      const response = await fetch("/api/leagues", {
-        credentials: "include",
-      });
-      if (!response.ok) {
-        throw new Error(
-          response.status === 401
-            ? "Your session expired. Sign in again to view your leagues."
-            : "We couldn’t load your leagues. Please try again.",
-        );
-      }
-      const data: League[] = await response.json();
-      setLeagues(data);
+      setLeagues(await fetchJoinedLeagues());
     } catch (requestError) {
       setError(
         requestError instanceof Error
@@ -236,6 +219,13 @@ export default function LeaguePage() {
                         <p>
                           {league.memberCount} of {league.maxMembers} members
                         </p>
+                        <Link
+                          className="button button-small button-gold"
+                          aria-label={`Build your team in ${league.name}`}
+                          to={`/leagues/${encodeURIComponent(league.id)}/team`}
+                        >
+                          Build your team
+                        </Link>
                       </li>
                     ))}
                   </ul>
