@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link, Navigate } from "react-router-dom";
 import { useAuth } from "./auth";
 import { fetchJoinedLeagues, type League } from "./leagues";
+import LeagueInviteForm from "./LeagueInviteForm";
 
 export default function LeaguePage() {
   const { user, loading: authLoading } = useAuth();
@@ -112,6 +113,16 @@ export default function LeaguePage() {
     }
   }
 
+  function showJoinedLeague(joinedLeague: League) {
+    setLeagues((currentLeagues) => [
+      joinedLeague,
+      ...currentLeagues.filter((current) => current.id !== joinedLeague.id),
+    ]);
+    setPublicLeagues((currentLeagues) =>
+      currentLeagues.filter((current) => current.id !== joinedLeague.id),
+    );
+  }
+
   async function joinLeague(league: League) {
     setJoiningLeagueId(league.id);
     setError("");
@@ -129,13 +140,7 @@ export default function LeaguePage() {
         throw new Error(result.error || "We couldn’t join the league.");
       }
       const joinedLeague: League = await response.json();
-      setLeagues((currentLeagues) => [
-        joinedLeague,
-        ...currentLeagues.filter((current) => current.id !== joinedLeague.id),
-      ]);
-      setPublicLeagues((currentLeagues) =>
-        currentLeagues.filter((current) => current.id !== joinedLeague.id),
-      );
+      showJoinedLeague(joinedLeague);
       setSuccess(`${joinedLeague.name} joined.`);
       await Promise.all([loadLeagues(), loadPublicLeagues()]);
     } catch (requestError) {
@@ -231,23 +236,7 @@ export default function LeaguePage() {
                 )}
               </section>
             </div>
-            <section className="league-form league-invite" aria-labelledby="league-invite-title">
-              <h2 id="league-invite-title">Join a private league</h2>
-              <label htmlFor="league-invite-code">Invite code</label>
-              <input
-                id="league-invite-code"
-                name="inviteCode"
-                type="text"
-                autoComplete="off"
-                autoCapitalize="none"
-                spellCheck={false}
-                aria-describedby="league-invite-status"
-              />
-              <p id="league-invite-status" className="league-message">
-                Joining by invite code is not available yet.
-              </p>
-              <button className="button button-gold" type="button" disabled>Join</button>
-            </section>
+            <LeagueInviteForm onJoined={showJoinedLeague} />
             <section
               className="league-list"
               aria-labelledby="public-league-list-title"
