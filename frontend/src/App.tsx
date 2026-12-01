@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import {
   Link,
+  matchPath,
   NavLink,
   Navigate,
   Route,
@@ -25,6 +26,8 @@ import {
 } from "lucide-react";
 import "./arena.css";
 import { useAuth } from "./auth";
+import LeaguePage from "./LeaguePage";
+import LeagueTeamPage from "./LeagueTeamPage";
 import {
   DiscordIcon,
   ExternalAnchor,
@@ -103,9 +106,17 @@ function AccountMenu() {
   );
 }
 
+const leagueTeamPath = "/leagues/:leagueId/team";
+
 function Header() {
+  const { user } = useAuth();
   const { pathname } = useLocation();
-  const arena = pathname === "/" || pathname === "/players" || pathname === "/login";
+  const arena =
+    pathname === "/" ||
+    pathname === "/players" ||
+    pathname === "/leagues" ||
+    pathname === "/login" ||
+    Boolean(matchPath(leagueTeamPath, pathname));
   return (
     <header className={arena ? "site-header arena-header" : "site-header"}>
       <div className="header-inner">
@@ -130,6 +141,16 @@ function Header() {
           >
             Players<span className="nav-count">16</span>
           </NavLink>
+          {user && (
+            <NavLink
+              to="/leagues"
+              className={({ isActive }) =>
+                isActive ? "nav-link active" : "nav-link"
+              }
+            >
+              Leagues
+            </NavLink>
+          )}
         </nav>
         <div className="header-account">
           <AccountMenu />
@@ -471,7 +492,10 @@ function NotFound() {
 export default function App() {
   const { pathname } = useLocation();
   useEffect(() => {
-    document.title = `${pathname === "/players" ? "Player catalog" : pathname === "/login" ? "Sign in" : "Your roster. Their moment."} — Royale Fantasy`;
+    const title = matchPath(leagueTeamPath, pathname)
+      ? "League team"
+      : pathname === "/players" ? "Player catalog" : pathname === "/leagues" ? "My leagues" : pathname === "/login" ? "Sign in" : "Your roster. Their moment.";
+    document.title = `${title} — Royale Fantasy`;
     if (pathname === "/" && window.location.hash === "#how-it-works") {
       document.getElementById("how-it-works")?.scrollIntoView();
     } else {
@@ -489,6 +513,8 @@ export default function App() {
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/players" element={<Catalog />} />
+          <Route path="/leagues" element={<LeaguePage />} />
+          <Route path={leagueTeamPath} element={<LeagueTeamPage />} />
           <Route path="/login" element={<Login />} />
           <Route path="*" element={<NotFound />} />
         </Routes>
