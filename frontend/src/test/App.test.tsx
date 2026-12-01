@@ -98,6 +98,7 @@ describe("public frontend", () => {
     expect(
       await screen.findByRole("link", { name: /Sign in with Discord/ }),
     ).toHaveAttribute("href", "/login");
+    expect(screen.getByRole("link", { name: "Build your team" })).toHaveAttribute("href", "/leagues");
     const footer = within(screen.getByRole("contentinfo"));
     expect(footer.getAllByRole("link")).toHaveLength(1);
     expect(footer.getByRole("link", { name: "Royale Fantasy home" })).toHaveAttribute("href", "/");
@@ -183,6 +184,11 @@ describe("public frontend", () => {
 });
 
 describe("authentication UI", () => {
+  it("redirects the old standalone team builder to My leagues", async () => {
+    mount("/team-builder", true);
+    expect(await screen.findByRole("heading", { name: "My leagues" })).toBeVisible();
+  });
+
   it("redirects signed-out visitors from My leagues to Discord sign-in", async () => {
     const { fetchMock } = mount("/leagues");
     expect(await screen.findByRole("link", { name: /Continue with Discord/ })).toBeVisible();
