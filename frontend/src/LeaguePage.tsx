@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { Link } from "react-router-dom";
+import { Link, Navigate } from "react-router-dom";
 import { useAuth } from "./auth";
 import { fetchJoinedLeagues, type League } from "./leagues";
 
@@ -149,6 +149,8 @@ export default function LeaguePage() {
     }
   }
 
+  if (!authLoading && !user) return <Navigate to="/login" replace />;
+
   return (
     <section className="league-page" aria-labelledby="league-title">
       <div className="container league-content">
@@ -162,13 +164,6 @@ export default function LeaguePage() {
           <p className="league-message" role="status">
             Checking your session…
           </p>
-        ) : !user ? (
-          <div className="league-sign-in">
-            <p>Sign in to create and view your leagues.</p>
-            <Link to="/login" className="button button-gold">
-              Sign in
-            </Link>
-          </div>
         ) : (
           <>
             <div className="league-layout">

@@ -1108,8 +1108,7 @@ main:has(> .login-page) { display: flex; }
   letter-spacing: -1.6px;
 }
 .league-heading p,
-.league-message,
-.league-sign-in p {
+.league-message {
   color: #c5d5e8;
   font-size: 14px;
   line-height: 1.6;
@@ -1121,8 +1120,7 @@ main:has(> .login-page) { display: flex; }
   align-items: start;
 }
 .league-form,
-.league-list,
-.league-sign-in {
+.league-list {
   padding: clamp(18px, 2.5vw, 28px);
   border: 1px solid #385471;
   border-radius: 10px;
@@ -1187,12 +1185,6 @@ main:has(> .login-page) { display: flex; }
 }
 .league-message {
   margin: 0;
-}
-.league-sign-in {
-  max-width: 540px;
-}
-.league-sign-in .button {
-  margin-top: 4px;
 }
 .league-feedback {
   margin: 16px 0 0;

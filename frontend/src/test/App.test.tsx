@@ -183,6 +183,13 @@ describe("public frontend", () => {
 });
 
 describe("authentication UI", () => {
+  it("redirects signed-out visitors from My leagues to Discord sign-in", async () => {
+    const { fetchMock } = mount("/leagues");
+    expect(await screen.findByRole("link", { name: /Continue with Discord/ })).toBeVisible();
+    expect(screen.queryByRole("heading", { name: "My leagues" })).toBeNull();
+    expect(fetchMock.mock.calls.some(([input]) => String(input).startsWith("/api/leagues"))).toBe(false);
+  });
+
   it("replaces sign in with a profile menu and logs out without gating the catalog", async () => {
     const { fetchMock } = mount("/players", true);
     const user = userEvent.setup();
