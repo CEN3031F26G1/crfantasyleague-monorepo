@@ -1090,6 +1090,119 @@ main:has(> .login-page) { display: flex; }
     font-size: 21px;
   }
 }
+.league-page {
+  min-height: 100%;
+  background: linear-gradient(160deg, #132f50, #0a1c32 44rem);
+  color: #f3f6fc;
+}
+.league-content {
+  padding-top: clamp(32px, 5vw, 64px);
+  padding-bottom: clamp(44px, 7vw, 84px);
+}
+.league-heading {
+  margin-bottom: 28px;
+}
+.league-heading h1 {
+  margin: 8px 0;
+  font-size: clamp(32px, 4vw, 48px);
+  letter-spacing: -1.6px;
+}
+.league-heading p,
+.league-message {
+  color: #c5d5e8;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.league-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+  gap: 20px;
+  align-items: start;
+}
+.league-form,
+.league-list {
+  padding: clamp(18px, 2.5vw, 28px);
+  border: 1px solid #385471;
+  border-radius: 10px;
+  background: #102944;
+}
+.league-form {
+  display: grid;
+  gap: 10px;
+}
+.league-form h2,
+.league-list h2 {
+  margin: 0 0 10px;
+  font-size: 20px;
+  color: #fff;
+}
+.league-form label {
+  margin-top: 5px;
+  color: #d7e2ef;
+  font-size: 12px;
+  font-weight: 600;
+}
+.league-form input {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid #42607f;
+  border-radius: 6px;
+  background: #0c2036;
+  color: #f3f6fc;
+  font-size: 14px;
+}
+.league-form input:focus {
+  border-color: #bd9f57;
+}
+.league-form .button {
+  justify-self: start;
+  margin-top: 10px;
+}
+.league-list ul {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.league-card {
+  padding: 15px 16px;
+  border: 1px solid #385471;
+  border-radius: 7px;
+  background: #132f4c;
+}
+.league-card h3 {
+  margin: 0 0 6px;
+  color: #fff;
+  font-size: 16px;
+}
+.league-card p {
+  margin: 0;
+  color: #c5d5e8;
+  font-size: 12px;
+}
+.league-message {
+  margin: 0;
+}
+.league-feedback {
+  margin: 16px 0 0;
+  color: #a9d8bd;
+  font-size: 13px;
+}
+.league-feedback.error {
+  color: #f0a6a6;
+}
+@media (max-width: 740px) {
+  .league-content {
+    padding-top: 32px;
+  }
+  .league-layout {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;

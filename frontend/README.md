@@ -1,22 +1,30 @@
 # Royale Fantasy
 
-A thin React + TypeScript + Vite frontend for the CRL 2026 fantasy league. Radix primitives provide the profile menu, avatars, qualification select, and accessible player dialogs. Styling is plain CSS; fonts and player images are served locally. No component megaframework, database, or client-side token storage.
+A thin React + TypeScript + Vite frontend for the CRL 2026 fantasy league. Radix primitives provide the profile menu, avatars, qualification select, and accessible player dialogs. Styling is plain CSS; fonts and player images are served locally. No component megaframework or client-side token storage.
 
 ## Run locally
 
-Requirements: Node.js **22.12+** (or a current supported version), npm, and the Go version specified in `../backend/go.mod`.
+Requirements: Node.js **22.12+** (or a current supported version), npm, Go as specified in `../backend/go.mod`, and Docker Compose for PostgreSQL.
 
-1. Start the existing backend in one terminal:
+1. Start PostgreSQL from the repository root. On first initialization, Compose applies the database schema scripts:
+
+   ```sh
+   docker compose up -d postgres
+   ```
+
+   Existing PostgreSQL data volumes are not reinitialized; apply schema changes to those databases through your normal migration process.
+
+2. Start the backend in one terminal:
 
    ```sh
    cd backend  # from the repository root
-   # Keep your existing .env and private.pem. If absent, copy .env.example
-   # to .env, fill in the Discord secret, and generate an RSA private key:
+   # Copy .env.example to .env if needed; set the Discord secret and DATABASE_URL.
+   # Keep your existing .env and private.pem. Generate an RSA private key if absent:
    # openssl genrsa -out private.pem 2048
    go run .
    ```
 
-2. Start the frontend in a second terminal:
+3. Start the frontend in another terminal:
 
    ```sh
    cd frontend  # from the repository root
@@ -38,18 +46,20 @@ Flow:
 2. `GET /auth/login` starts the backend's Discord OAuth flow with a random, short-lived, HttpOnly state cookie and only the `identify` scope.
 3. `GET /auth/callback` validates state, exchanges the code, fetches the Discord profile, and sets a **12-hour HttpOnly SameSite=Lax** session cookie before redirecting to the frontend. No JWT is placed in a URL or local/session storage. The original backend `GET /login` entry point remains an alias.
 4. `GET /api/me` returns ID, display name, username, avatar URL, and expiration. Existing bearer-token API clients still work.
-5. `POST /auth/logout` clears the cookie and rejects cross-origin browser requests. The profile menu becomes a sign-in button; the catalog stays public.
+5. Authenticated `GET /api/leagues` returns the signed-in user’s memberships. `POST /api/leagues` creates a league and inserts its creator as the first member in one database transaction.
+6. `POST /auth/logout` clears the cookie and rejects cross-origin browser requests. The profile menu becomes a sign-in button; the catalog stays public.
 
-The frontend checks the session on load, window focus, and once per minute, and clears the local profile at session expiry. Failed session checks do not prevent public browsing. Sessions are stateless: logout removes this browser's cookie, but does not revoke a previously copied bearer token before its expiry or disconnect the application from Discord. There is no persistent user database yet.
+The frontend checks the session on load, window focus, and once per minute, and clears the local profile at session expiry. Failed session checks do not prevent public browsing. Sessions are stateless: logout removes this browser's cookie, but does not revoke a previously copied bearer token before its expiry or disconnect the application from Discord. Discord users and leagues are stored in PostgreSQL.
 
 ## Routes and scope
 
 - `/`: minimal responsive landing page, event facts, and public catalog CTAs.
 - `/players`: all 16 sourced qualifiers, name/country search, qualification filters, and player profiles. Filters are shareable through `?q=Japan&route=season`.
+- `/leagues`: create a league and view the signed-in user’s league account.
 - `/login`: Discord sign-in and friendly OAuth cancellation/failure handling.
 - Other routes: a small 404 page.
 
-Logging in changes only the account controls. Team drafting, scoring, payments, betting, and league management are intentionally **not** implemented; the UI labels future fantasy features as coming soon. This is a fantasy fan site, not a real-money wagering implementation.
+League joining, team drafting, scoring, payments, and betting are not implemented yet. League creation and account listing are the first league flow; the team builder remains a separate follow-up. This is a fantasy fan site, not a real-money wagering implementation.
 
 ## Player data and images
 
@@ -72,7 +82,7 @@ go test -race ./...
 go vet ./...
 ```
 
-Frontend tests cover public access, the 16-player roster, search/reset, URL filters, accessible profile dialogs, OAuth entry/error handling, profile menu/logout, and backend failure fallback. Backend tests mock Discord to exercise the OAuth exchange, state validation, cancellation, session cookies, bearer compatibility, issuer/expiry/algorithm validation, and logout origin checks. A real Discord account authorization is still a manual integration check.
+Frontend tests cover public access, the 16-player roster, search/reset, URL filters, accessible profile dialogs, OAuth entry/error handling, profile menu/logout, backend failure fallback, and league creation/list reload. Backend tests mock Discord and league storage to exercise the OAuth exchange, authenticated league creation/listing, input validation, session cookies, bearer compatibility, issuer/expiry/algorithm validation, and origin checks. A real Discord account authorization is still a manual integration check.
 
 ## Production
 

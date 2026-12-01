@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
@@ -6,10 +6,65 @@ import App from "../App";
 import { AuthProvider } from "../auth";
 import { players } from "../components";
 
-function mount(path = "/", signedIn = false) {
-  const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
-    if (String(input) === "/auth/logout")
-      return new Response(null, { status: 204 });
+type TestLeague = {
+  id: string;
+  name: string;
+  maxMembers: number;
+  memberCount: number;
+};
+
+function mount(
+  path = "/",
+  signedIn = false,
+  leagues: TestLeague[] = [],
+  publicLeagues: TestLeague[] = [],
+) {
+  const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    if (url === "/auth/logout") return new Response(null, { status: 204 });
+    if (url === "/api/leagues/public") {
+      if (!signedIn) return new Response(null, { status: 401 });
+      return Response.json(
+        publicLeagues.filter(
+          (publicLeague) =>
+            !leagues.some((league) => league.id === publicLeague.id),
+        ),
+      );
+    }
+    const joinMatch = url.match(/^\/api\/leagues\/(\d+)\/join$/);
+    if (joinMatch && init?.method === "POST") {
+      if (!signedIn) return new Response(null, { status: 401 });
+      const league = publicLeagues.find(
+        (publicLeague) => publicLeague.id === joinMatch[1],
+      );
+      if (!league || leagues.some((member) => member.id === league.id)) {
+        return Response.json({ error: "Public league not found" }, { status: 404 });
+      }
+      if (league.memberCount >= league.maxMembers) {
+        return Response.json({ error: "This league is full" }, { status: 409 });
+      }
+      const joinedLeague = { ...league, memberCount: league.memberCount + 1 };
+      leagues.unshift(joinedLeague);
+      return Response.json(joinedLeague);
+    }
+    if (url === "/api/leagues") {
+      if (!signedIn) return new Response(null, { status: 401 });
+      if (init?.method === "POST") {
+        const request = JSON.parse(String(init.body)) as {
+          name: string;
+          maxMembers: number;
+        };
+        const league = {
+          id: "42",
+          name: request.name,
+          maxMembers: request.maxMembers,
+          memberCount: 1,
+        };
+        leagues.unshift(league);
+        return Response.json(league, { status: 201 });
+      }
+      return Response.json(leagues);
+    }
     return signedIn
       ? Response.json({
           userID: "123",
@@ -21,14 +76,14 @@ function mount(path = "/", signedIn = false) {
       : new Response(null, { status: 401 });
   });
   vi.stubGlobal("fetch", fetchMock);
-  render(
+  const view = render(
     <MemoryRouter initialEntries={[path]}>
       <AuthProvider>
         <App />
       </AuthProvider>
     </MemoryRouter>,
   );
-  return fetchMock;
+  return { fetchMock, unmount: view.unmount };
 }
 
 describe("public frontend", () => {
@@ -43,6 +98,7 @@ describe("public frontend", () => {
     expect(
       await screen.findByRole("link", { name: /Sign in with Discord/ }),
     ).toHaveAttribute("href", "/login");
+    expect(screen.getByRole("link", { name: "Build your team" })).toHaveAttribute("href", "/leagues");
     const footer = within(screen.getByRole("contentinfo"));
     expect(footer.getAllByRole("link")).toHaveLength(1);
     expect(footer.getByRole("link", { name: "Royale Fantasy home" })).toHaveAttribute("href", "/");
@@ -128,12 +184,25 @@ describe("public frontend", () => {
 });
 
 describe("authentication UI", () => {
+  it("redirects the old standalone team builder to My leagues", async () => {
+    mount("/team-builder", true);
+    expect(await screen.findByRole("heading", { name: "My leagues" })).toBeVisible();
+  });
+
+  it("redirects signed-out visitors from My leagues to Discord sign-in", async () => {
+    const { fetchMock } = mount("/leagues");
+    expect(await screen.findByRole("link", { name: /Continue with Discord/ })).toBeVisible();
+    expect(screen.queryByRole("heading", { name: "My leagues" })).toBeNull();
+    expect(fetchMock.mock.calls.some(([input]) => String(input).startsWith("/api/leagues"))).toBe(false);
+  });
+
   it("replaces sign in with a profile menu and logs out without gating the catalog", async () => {
-    const fetchMock = mount("/players", true);
+    const { fetchMock } = mount("/players", true);
     const user = userEvent.setup();
-    await user.click(
-      await screen.findByRole("button", { name: /Account menu for Arena Fan/ }),
-    );
+    const accountMenu = await screen.findByRole("button", { name: /Account menu for Arena Fan/ });
+    const navigation = within(screen.getByRole("navigation", { name: "Main navigation" }));
+    expect(navigation.getByRole("link", { name: "Leagues" })).toBeVisible();
+    await user.click(accountMenu);
     expect(screen.getByText("@arenafan")).toBeInTheDocument();
     await user.click(screen.getByRole("menuitem", { name: /Sign out/ }));
     await waitFor(() =>
@@ -145,6 +214,7 @@ describe("authentication UI", () => {
       "/auth/logout",
       expect.objectContaining({ method: "POST", credentials: "include" }),
     );
+    expect(navigation.queryByRole("link", { name: "Leagues" })).toBeNull();
     expect(
       screen.getAllByRole("button", { name: /Player profile/ }),
     ).toHaveLength(16);
@@ -183,5 +253,138 @@ describe("authentication UI", () => {
     expect(
       screen.getByRole("button", { name: "Try again" }),
     ).toBeInTheDocument();
+  });
+});
+
+describe("league creation", () => {
+  it("creates a league with its first member and reloads the account list", async () => {
+    const persistedLeagues: TestLeague[] = [];
+    const { fetchMock, unmount } = mount("/leagues", true, persistedLeagues);
+    const user = userEvent.setup();
+
+    await screen.findByRole("heading", { name: "My leagues" });
+    await user.type(screen.getByLabelText("League name"), "Crown Club");
+    await user.type(screen.getByLabelText("Member limit"), "6");
+    await user.click(screen.getByRole("button", { name: "Create league" }));
+
+    expect(await screen.findByText("Crown Club created.")).toBeInTheDocument();
+    expect(screen.getByText("1 of 6 members")).toBeInTheDocument();
+
+    const post = fetchMock.mock.calls.find(
+      ([url, init]) => String(url) === "/api/leagues" && init?.method === "POST",
+    );
+    expect(post).toBeDefined();
+    expect(JSON.parse(String(post?.[1]?.body))).toEqual({
+      name: "Crown Club",
+      maxMembers: 6,
+    });
+
+    unmount();
+    const reloaded = mount("/leagues", true, persistedLeagues);
+    expect(await screen.findByText("1 of 6 members")).toBeInTheDocument();
+    expect(
+      reloaded.fetchMock.mock.calls.filter(
+        ([url, init]) => String(url) === "/api/leagues" && !init?.method,
+      ),
+    ).toHaveLength(1);
+  });
+
+  it("joins a public league and shows the membership after reloading", async () => {
+    const persistedLeagues: TestLeague[] = [];
+    const publicLeagues = [
+      { id: "43", name: "Open Arena", maxMembers: 4, memberCount: 2 },
+    ];
+    const { fetchMock, unmount } = mount(
+      "/leagues",
+      true,
+      persistedLeagues,
+      publicLeagues,
+    );
+    const user = userEvent.setup();
+
+    await screen.findByRole("heading", { name: "Explore public leagues" });
+    await user.click(screen.getByRole("button", { name: "Join Open Arena" }));
+
+    expect(await screen.findByText("Open Arena joined.")).toBeInTheDocument();
+    expect(screen.getByText("3 of 4 members")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Join Open Arena" }),
+    ).not.toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/leagues/43/join",
+      expect.objectContaining({ method: "POST", credentials: "include" }),
+    );
+
+    unmount();
+    mount("/leagues", true, persistedLeagues, publicLeagues);
+    expect(await screen.findByText("3 of 4 members")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Join Open Arena" }),
+    ).not.toBeInTheDocument();
+  });
+});
+
+describe("league team builder", () => {
+  it("caps the roster at four players and lets a new player replace a pick", async () => {
+    localStorage.clear();
+    const user = userEvent.setup();
+    mount("/leagues/42/team", true, [
+      { id: "42", name: "Test League", maxMembers: 8, memberCount: 3 },
+    ]);
+    const roster = await screen.findByRole("region", { name: "Test League roster" });
+    const picks = within(roster);
+    for (const name of ["Pedro", "Mugi", "Clown", "SandBox"]) {
+      await user.click(screen.getByRole("button", { name: `Add ${name} to team` }));
+    }
+    expect(picks.getAllByRole("button", { name: /^Remove/ })).toHaveLength(4);
+    expect(roster.querySelectorAll(".team-roster-slot")).toHaveLength(0);
+    const woo = screen.getByRole("button", { name: "Woo" });
+    expect(woo).toHaveAttribute("aria-disabled", "true");
+    expect(woo).toHaveAttribute("draggable", "false");
+    fireEvent.click(woo);
+    fireEvent.drop(roster, {
+      dataTransfer: { types: ["application/x-royale-fantasy-player"], getData: () => "woo" },
+    });
+    expect(picks.getAllByRole("button", { name: /^Remove/ })).toHaveLength(4);
+    await user.click(picks.getByRole("button", { name: "Remove Pedro from team" }));
+    await user.click(screen.getByRole("button", { name: "Add Woo to team" }));
+    expect(picks.getByRole("button", { name: "Remove Woo from team" })).toBeVisible();
+    expect(picks.getAllByRole("button", { name: /^Remove/ })).toHaveLength(4);
+  });
+
+  it("opens from a joined league and keeps each league's roster separate", async () => {
+    localStorage.clear();
+    const user = userEvent.setup();
+    mount("/leagues", true, [], [
+      { id: "1", name: "Crown Club", maxMembers: 8, memberCount: 3 },
+      { id: "2", name: "Friendly Battles", maxMembers: 6, memberCount: 2 },
+    ]);
+
+    await user.click(await screen.findByRole("button", { name: "Join Crown Club" }));
+    await user.click(await screen.findByRole("link", { name: "Build your team in Crown Club" }));
+    expect(await screen.findByRole("heading", { name: "Crown Club roster" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Add Pedro to team" }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    await user.click(screen.getByRole("link", { name: "Back to leagues" }));
+    await user.click(await screen.findByRole("button", { name: "Join Friendly Battles" }));
+    await user.click(await screen.findByRole("link", { name: "Build your team in Friendly Battles" }));
+    const friendRoster = within(await screen.findByRole("region", { name: "Friendly Battles roster" }));
+    expect(friendRoster.getByRole("button", { name: "Save" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Add Mugi to team" }));
+    await user.click(friendRoster.getByRole("button", { name: "Save" }));
+
+    await user.click(screen.getByRole("link", { name: "Back to leagues" }));
+    await user.click(await screen.findByRole("link", { name: "Build your team in Crown Club" }));
+    const crownRoster = within(await screen.findByRole("region", { name: "Crown Club roster" }));
+    expect(crownRoster.getByRole("button", { name: "Edit" })).toBeEnabled();
+    expect(crownRoster.getByText("Pedro")).toBeInTheDocument();
+    expect(crownRoster.queryByText("Mugi")).toBeNull();
+  });
+
+  it("does not open the builder for a league the user has not joined", async () => {
+    mount("/leagues/42/team", true);
+    expect(await screen.findByText("Join this league before building a team.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
   });
 });
