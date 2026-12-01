@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import {
   Link,
+  matchPath,
   NavLink,
   Navigate,
   Route,
@@ -24,8 +25,9 @@ import {
   X,
 } from "lucide-react";
 import "./arena.css";
-import TeamBuilder from "./TeamBuilder";
 import { useAuth } from "./auth";
+import LeaguePage from "./LeaguePage";
+import LeagueTeamPage from "./LeagueTeamPage";
 import {
   DiscordIcon,
   ExternalAnchor,
@@ -104,10 +106,17 @@ function AccountMenu() {
   );
 }
 
+const leagueTeamPath = "/leagues/:leagueId/team";
+
 function Header() {
   const { user } = useAuth();
   const { pathname } = useLocation();
-  const arena = ["/", "/players", "/login", "/team-builder"].includes(pathname);
+  const arena =
+    pathname === "/" ||
+    pathname === "/players" ||
+    pathname === "/leagues" ||
+    pathname === "/login" ||
+    Boolean(matchPath(leagueTeamPath, pathname));
   return (
     <header className={arena ? "site-header arena-header" : "site-header"}>
       <div className="header-inner">
@@ -134,12 +143,12 @@ function Header() {
           </NavLink>
           {user && (
             <NavLink
-              to="/team-builder"
+              to="/leagues"
               className={({ isActive }) =>
                 isActive ? "nav-link active" : "nav-link"
               }
             >
-              My Team
+              Leagues
             </NavLink>
           )}
         </nav>
@@ -249,7 +258,7 @@ function Home() {
                 Pick the players you believe in. Put your Clash Royale knowledge
                 behind a roster of your own.
               </p>
-              <Link to="/team-builder" className="inline-link">Build your team</Link>
+              <Link to="/leagues" className="inline-link">Build your team</Link>
             </article>
             <article>
               <span className="step-icon">
@@ -480,24 +489,13 @@ function NotFound() {
   );
 }
 
-function TeamBuilderRoute() {
-  const { user, loading } = useAuth();
-
-  if (loading) {
-    return <p className="container" role="status">Checking session…</p>;
-  }
-
-  if (!user) {
-    return <Navigate to="/login" replace />;
-  }
-
-  return <TeamBuilder key={user.userID} userId={user.userID} />;
-}
-
 export default function App() {
   const { pathname } = useLocation();
   useEffect(() => {
-    document.title = `${pathname === "/players" ? "Player catalog" : pathname === "/login" ? "Sign in" : "Your roster. Their moment."} — Royale Fantasy`;
+    const title = matchPath(leagueTeamPath, pathname)
+      ? "League team"
+      : pathname === "/players" ? "Player catalog" : pathname === "/leagues" ? "My leagues" : pathname === "/login" ? "Sign in" : "Your roster. Their moment.";
+    document.title = `${title} — Royale Fantasy`;
     if (pathname === "/" && window.location.hash === "#how-it-works") {
       document.getElementById("how-it-works")?.scrollIntoView();
     } else {
@@ -514,8 +512,10 @@ export default function App() {
       <main id="main">
         <Routes>
           <Route path="/" element={<Home />} />
-          <Route path="/team-builder" element={<TeamBuilderRoute />} />
           <Route path="/players" element={<Catalog />} />
+          <Route path="/team-builder" element={<Navigate to="/leagues" replace />} />
+          <Route path="/leagues" element={<LeaguePage />} />
+          <Route path={leagueTeamPath} element={<LeagueTeamPage />} />
           <Route path="/login" element={<Login />} />
           <Route path="*" element={<NotFound />} />
         </Routes>
