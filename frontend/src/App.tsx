@@ -24,6 +24,7 @@ import {
   X,
 } from "lucide-react";
 import "./arena.css";
+import TeamBuilder from "./TeamBuilder";
 import { useAuth } from "./auth";
 import {
   DiscordIcon,
@@ -104,8 +105,9 @@ function AccountMenu() {
 }
 
 function Header() {
+  const { user } = useAuth();
   const { pathname } = useLocation();
-  const arena = pathname === "/" || pathname === "/players" || pathname === "/login";
+  const arena = ["/", "/players", "/login", "/team-builder"].includes(pathname);
   return (
     <header className={arena ? "site-header arena-header" : "site-header"}>
       <div className="header-inner">
@@ -130,6 +132,16 @@ function Header() {
           >
             Players<span className="nav-count">16</span>
           </NavLink>
+          {user && (
+            <NavLink
+              to="/team-builder"
+              className={({ isActive }) =>
+                isActive ? "nav-link active" : "nav-link"
+              }
+            >
+              My Team
+            </NavLink>
+          )}
         </nav>
         <div className="header-account">
           <AccountMenu />
@@ -237,7 +249,7 @@ function Home() {
                 Pick the players you believe in. Put your Clash Royale knowledge
                 behind a roster of your own.
               </p>
-              <span className="coming-label">Coming soon</span>
+              <Link to="/team-builder" className="inline-link">Build your team</Link>
             </article>
             <article>
               <span className="step-icon">
@@ -468,6 +480,20 @@ function NotFound() {
   );
 }
 
+function TeamBuilderRoute() {
+  const { user, loading } = useAuth();
+
+  if (loading) {
+    return <p className="container" role="status">Checking session…</p>;
+  }
+
+  if (!user) {
+    return <Navigate to="/login" replace />;
+  }
+
+  return <TeamBuilder key={user.userID} userId={user.userID} />;
+}
+
 export default function App() {
   const { pathname } = useLocation();
   useEffect(() => {
@@ -488,6 +514,7 @@ export default function App() {
       <main id="main">
         <Routes>
           <Route path="/" element={<Home />} />
+          <Route path="/team-builder" element={<TeamBuilderRoute />} />
           <Route path="/players" element={<Catalog />} />
           <Route path="/login" element={<Login />} />
           <Route path="*" element={<NotFound />} />
