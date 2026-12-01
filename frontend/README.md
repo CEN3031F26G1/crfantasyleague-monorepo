@@ -55,11 +55,12 @@ The frontend checks the session on load, window focus, and once per minute, and 
 
 - `/`: minimal responsive landing page, event facts, and public catalog CTAs.
 - `/players`: all 16 sourced qualifiers, name/country search, qualification filters, and player profiles. Filters are shareable through `?q=Japan&route=season`.
-- `/leagues`: create a league and view the signed-in user’s league account.
+- `/leagues`: create or join a public league and view your memberships.
+- `/leagues/:leagueId/team`: draft up to four players and save your roster to your account.
 - `/login`: Discord sign-in and friendly OAuth cancellation/failure handling.
 - Other routes: a small 404 page.
 
-League joining, team drafting, scoring, payments, and betting are not implemented yet. League creation and account listing are the first league flow; the team builder remains a separate follow-up. This is a fantasy fan site, not a real-money wagering implementation.
+The Team Builder uses authenticated `GET` and `PUT /api/leagues/:id/roster`. The API uses catalog player IDs (for example, `pedro`), verifies league membership, and stores one roster per account per league. Old browser-only rosters are left untouched and are not imported. Private invite-code joining, automatic scoring, and standings are not wired into the app.
 
 ## Player data and images
 
@@ -68,6 +69,12 @@ The catalog is a curated **October 30, 2026** snapshot, not a live API feed. All
 Nine players have locally served profile images from linked public player channels/accounts. Some players use artwork or logos as their profile image rather than a headshot. Seven players use explicit monogram fallbacks because a verified image could not be retrieved. No stock people or invented player portraits are used. Sources and image credits are also accessible inside each player dialog. Image rights remain with the original creators; verify usage permissions before a public/commercial launch.
 
 To update the catalog, edit `src/data/players.json`, put approved images in `public/players/`, and update the verification date in `src/components.tsx` and source documentation. Keep `image` and `imageSource` null when no verified image is available.
+
+**Roster saves require the catalog to be imported into PostgreSQL.** Once PostgreSQL is running, run the following from `backend/` with `.env` configured. Re-running the importer updates existing players by catalog ID.
+
+```sh
+go run ./cmd/import_players ../frontend/src/data/players.json
+```
 
 ## Build and checks
 

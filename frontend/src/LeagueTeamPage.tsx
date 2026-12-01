@@ -10,7 +10,7 @@ type LeagueLookup =
   | { status: "not-joined" }
   | { status: "error"; message: string };
 
-function LeagueTeam({ leagueId, userId }: { leagueId: string; userId: string }) {
+function LeagueTeam({ leagueId }: { leagueId: string }) {
   const [lookup, setLookup] = useState<LeagueLookup>({ status: "loading" });
 
   useEffect(() => {
@@ -36,7 +36,7 @@ function LeagueTeam({ leagueId, userId }: { leagueId: string; userId: string }) 
   }
 
   if (lookup.status === "found") {
-    return <TeamBuilder userId={userId} league={lookup.league} />;
+    return <TeamBuilder league={lookup.league} />;
   }
 
   return (
@@ -59,5 +59,5 @@ export default function LeagueTeamPage() {
   if (!user) return <Navigate to="/login" replace />;
   if (!leagueId) return <Navigate to="/leagues" replace />;
 
-  return <LeagueTeam key={`${user.userID}:${leagueId}`} userId={user.userID} leagueId={leagueId} />;
+  return <LeagueTeam key={`${user.userID}:${leagueId}`} leagueId={leagueId} />;
 }
