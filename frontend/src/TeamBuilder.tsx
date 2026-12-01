@@ -1,7 +1,8 @@
 import { useEffect, useState, type DragEvent } from "react";
 import { Plus, X } from "lucide-react";
 import { Link } from "react-router-dom";
-import { Flag, PlayerPortrait, players, type Player } from "./components";
+import { Flag, PlayerPortrait } from "./components";
+import type { Player } from "./playerCatalog";
 import type { League } from "./leagues";
 import { fetchRoster, putRoster } from "./rosters";
 import "./team-builder.css";
@@ -11,7 +12,7 @@ const maxRosterSize = 4;
 
 type RosterState = { roster: Player[]; editing: boolean };
 
-export default function TeamBuilder({ league }: { league: League }) {
+export default function TeamBuilder({ league, players }: { league: League; players: Player[] }) {
   const [rosterState, setRosterState] = useState<RosterState | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [loadAttempt, setLoadAttempt] = useState(0);
@@ -37,7 +38,7 @@ export default function TeamBuilder({ league }: { league: League }) {
         }
       });
     return () => controller.abort();
-  }, [league.id, loadAttempt]);
+  }, [league.id, loadAttempt, players]);
 
   if (!rosterState) {
     return (

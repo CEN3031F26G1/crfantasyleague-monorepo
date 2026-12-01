@@ -68,12 +68,12 @@ The catalog is a curated **October 30, 2026** snapshot, not a live API feed. All
 
 Nine players have locally served profile images from linked public player channels/accounts. Some players use artwork or logos as their profile image rather than a headshot. Seven players use explicit monogram fallbacks because a verified image could not be retrieved. No stock people or invented player portraits are used. Sources and image credits are also accessible inside each player dialog. Image rights remain with the original creators; verify usage permissions before a public/commercial launch.
 
-To update the catalog, edit `src/data/players.json`, put approved images in `public/players/`, and update the verification date in `src/components.tsx` and source documentation. Keep `image` and `imageSource` null when no verified image is available.
+The browser fetches the catalog from `GET /api/player-catalog`. To update it, edit `backend/data/players.json` and rebuild or restart the Go backend with `go run .`; the JSON is embedded in the Go binary. Put approved images in `frontend/public/players/` and update the verification date in `frontend/src/components.tsx` and source documentation. Keep `image` and `imageSource` null when no verified image is available. This endpoint serves the JSON snapshot; `GET /api/players` still reads PostgreSQL.
 
 **Roster saves require the catalog to be imported into PostgreSQL.** Once PostgreSQL is running, run the following from `backend/` with `.env` configured. Re-running the importer updates existing players by catalog ID.
 
 ```sh
-go run ./cmd/import_players ../frontend/src/data/players.json
+go run ./cmd/import_players data/players.json
 ```
 
 ## Build and checks

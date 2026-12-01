@@ -3,10 +3,8 @@ import * as Dialog from "@radix-ui/react-dialog";
 import * as Select from "@radix-ui/react-select";
 import { Check, ChevronDown, Crown, ExternalLink, X } from "lucide-react";
 import type { ReactNode } from "react";
-import roster from "./data/players.json";
+import type { Player } from "./playerCatalog";
 
-export type Player = (typeof roster)[number];
-export const players = roster;
 export const rosterSource =
   "https://liquipedia.net/clashroyale/Clash_Royale_League/2026/World_Finals";
 export const verifiedDate = "October 30, 2026";

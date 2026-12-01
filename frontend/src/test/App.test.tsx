@@ -4,7 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 import App from "../App";
 import { AuthProvider } from "../auth";
-import { players } from "../components";
+import players from "../../../backend/data/players.json";
 
 type TestLeague = {
   id: string;
@@ -22,6 +22,7 @@ function mount(
 ) {
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
+    if (url === "/api/player-catalog") return Response.json(players);
     if (url === "/auth/logout") return new Response(null, { status: 204 });
     if (url === "/api/leagues/public") {
       if (!signedIn) return new Response(null, { status: 401 });
@@ -119,11 +120,14 @@ describe("public frontend", () => {
     expect(footer.getByRole("link", { name: "Royale Fantasy home" })).toHaveAttribute("href", "/");
   });
 
-  it("shows all 16 sourced qualifiers without signing in", () => {
-    mount("/players");
+  it("fetches all 16 sourced qualifiers without signing in", async () => {
+    const { fetchMock } = mount("/players");
     expect(
-      screen.getAllByRole("button", { name: /Player profile/ }),
+      await screen.findAllByRole("button", { name: /Player profile/ }),
     ).toHaveLength(16);
+    expect(fetchMock).toHaveBeenCalledWith("/api/player-catalog", expect.objectContaining({
+      signal: expect.any(AbortSignal),
+    }));
     expect(new Set(players.map((p) => p.id)).size).toBe(16);
     for (const player of players) {
       expect(
@@ -136,7 +140,7 @@ describe("public frontend", () => {
   it("filters by player and country, supports an empty state, and clears filters", async () => {
     mount("/players");
     const user = userEvent.setup();
-    const input = screen.getByRole("searchbox");
+    const input = await screen.findByRole("searchbox");
     await user.type(input, "Japan");
     expect(
       screen.getAllByRole("button", { name: /Player profile/ }),
@@ -152,10 +156,10 @@ describe("public frontend", () => {
     ).toHaveLength(16);
   });
 
-  it("supports shareable qualification filters", () => {
+  it("supports shareable qualification filters", async () => {
     mount("/players?route=champions-cup");
     expect(
-      screen.getAllByRole("button", { name: /Player profile/ }),
+      await screen.findAllByRole("button", { name: /Player profile/ }),
     ).toHaveLength(2);
     expect(screen.getByRole("heading", { name: "Hermit" })).toBeInTheDocument();
     expect(
@@ -166,7 +170,7 @@ describe("public frontend", () => {
   it("opens a player profile with initials and sources when no photo is available", async () => {
     mount("/players?q=Hermit");
     const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: /Player profile/ }));
+    await user.click(await screen.findByRole("button", { name: /Player profile/ }));
     const dialog = screen.getByRole("dialog", { name: "Hermit" });
     expect(within(dialog).getByText("H")).toBeInTheDocument();
     expect(within(dialog).queryByText(/A verified profile image is not available/)).toBeNull();
@@ -175,6 +179,28 @@ describe("public frontend", () => {
     ).toHaveAttribute("href", expect.stringContaining("liquipedia.net"));
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("retries a failed catalog request and displays the server's player list", async () => {
+    const user = userEvent.setup();
+    let catalogRequests = 0;
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input) !== "/api/player-catalog") return new Response(null, { status: 401 });
+      if (++catalogRequests === 1) return new Response(null, { status: 503 });
+      return Response.json([players[0]]);
+    }));
+    render(
+      <MemoryRouter initialEntries={["/players"]}>
+        <AuthProvider>
+          <App />
+        </AuthProvider>
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn’t load the player catalog");
+    await user.click(screen.getByRole("button", { name: "Retry" }));
+    expect(await screen.findAllByRole("button", { name: /Player profile/ })).toHaveLength(1);
+    expect(screen.getByText(/of 1 players/)).toBeInTheDocument();
   });
 
   it("uses the actual backend OAuth entry point and displays cancellation errors", () => {
@@ -246,7 +272,10 @@ describe("authentication UI", () => {
 
   it("only shows a failed session check when the visitor goes to sign in", async () => {
     const user = userEvent.setup();
-    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input) === "/api/player-catalog") return Response.json(players);
+      throw new Error("auth service offline");
+    }));
     render(
       <MemoryRouter initialEntries={["/"]}>
         <AuthProvider>
