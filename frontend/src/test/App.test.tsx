@@ -186,9 +186,10 @@ describe("authentication UI", () => {
   it("replaces sign in with a profile menu and logs out without gating the catalog", async () => {
     const { fetchMock } = mount("/players", true);
     const user = userEvent.setup();
-    await user.click(
-      await screen.findByRole("button", { name: /Account menu for Arena Fan/ }),
-    );
+    const accountMenu = await screen.findByRole("button", { name: /Account menu for Arena Fan/ });
+    const navigation = within(screen.getByRole("navigation", { name: "Main navigation" }));
+    expect(navigation.getByRole("link", { name: "Leagues" })).toBeVisible();
+    await user.click(accountMenu);
     expect(screen.getByText("@arenafan")).toBeInTheDocument();
     await user.click(screen.getByRole("menuitem", { name: /Sign out/ }));
     await waitFor(() =>
@@ -200,6 +201,7 @@ describe("authentication UI", () => {
       "/auth/logout",
       expect.objectContaining({ method: "POST", credentials: "include" }),
     );
+    expect(navigation.queryByRole("link", { name: "Leagues" })).toBeNull();
     expect(
       screen.getAllByRole("button", { name: /Player profile/ }),
     ).toHaveLength(16);

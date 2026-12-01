@@ -109,6 +109,7 @@ function AccountMenu() {
 const leagueTeamPath = "/leagues/:leagueId/team";
 
 function Header() {
+  const { user } = useAuth();
   const { pathname } = useLocation();
   const arena =
     pathname === "/" ||
@@ -140,14 +141,16 @@ function Header() {
           >
             Players<span className="nav-count">16</span>
           </NavLink>
-          <NavLink
-            to="/leagues"
-            className={({ isActive }) =>
-              isActive ? "nav-link active" : "nav-link"
-            }
-          >
-            Leagues
-          </NavLink>
+          {user && (
+            <NavLink
+              to="/leagues"
+              className={({ isActive }) =>
+                isActive ? "nav-link active" : "nav-link"
+              }
+            >
+              Leagues
+            </NavLink>
+          )}
         </nav>
         <div className="header-account">
           <AccountMenu />
