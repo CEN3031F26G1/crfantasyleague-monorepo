@@ -5,6 +5,7 @@ import { fetchJoinedLeagues, type League } from "./leagues";
 import LeagueInviteForm from "./LeagueInviteForm";
 
 export default function LeaguePage() {
+  const privateCreationAvailable = import.meta.env.VITE_PRIVATE_LEAGUE_CREATE_ENABLED === "true";
   const { user, loading: authLoading } = useAuth();
   const [leagues, setLeagues] = useState<League[]>([]);
   const [publicLeagues, setPublicLeagues] = useState<League[]>([]);
@@ -12,10 +13,12 @@ export default function LeaguePage() {
   const [publicLeaguesLoading, setPublicLeaguesLoading] = useState(false);
   const [name, setName] = useState("");
   const [maxMembers, setMaxMembers] = useState("");
+  const [privateLeague, setPrivateLeague] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [joiningLeagueId, setJoiningLeagueId] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const [copyFeedback, setCopyFeedback] = useState<{ leagueId: string; message: string } | null>(null);
 
   const loadLeagues = useCallback(async () => {
     setLeaguesLoading(true);
@@ -71,6 +74,7 @@ export default function LeaguePage() {
     event.preventDefault();
     const trimmedName = name.trim();
     const memberLimit = Number(maxMembers);
+    const createAsPrivate = privateCreationAvailable && privateLeague;
     if (
       !trimmedName ||
       !Number.isSafeInteger(memberLimit) ||
@@ -89,7 +93,11 @@ export default function LeaguePage() {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: trimmedName, maxMembers: memberLimit }),
+        body: JSON.stringify({
+          name: trimmedName,
+          maxMembers: memberLimit,
+          ...(createAsPrivate ? { isPrivate: true } : {}),
+        }),
       });
       if (!response.ok) {
         const result: { error?: string } = await response.json();
@@ -101,6 +109,11 @@ export default function LeaguePage() {
         ...currentLeagues.filter((league) => league.id !== createdLeague.id),
       ]);
       setName("");
+      setPrivateLeague(false);
+      if (createAsPrivate && !createdLeague.isPrivate) {
+        setError("The server didn’t confirm that the league is private. Check Your leagues before sharing it.");
+        return;
+      }
       setSuccess(`${createdLeague.name} created.`);
     } catch (requestError) {
       setError(
@@ -110,6 +123,19 @@ export default function LeaguePage() {
       );
     } finally {
       setSubmitting(false);
+    }
+  }
+
+  async function copyInviteCode(league: League) {
+    if (!league.inviteCode) return;
+    try {
+      await navigator.clipboard.writeText(league.inviteCode);
+      setCopyFeedback({ leagueId: league.id, message: "Invite code copied." });
+    } catch {
+      setCopyFeedback({
+        leagueId: league.id,
+        message: "Couldn’t copy the invite code. You can select and copy it manually.",
+      });
     }
   }
 
@@ -196,6 +222,20 @@ export default function LeaguePage() {
                   value={maxMembers}
                   onChange={(event) => setMaxMembers(event.target.value)}
                 />
+                <label className="league-private-option">
+                  <input
+                    className="league-private-toggle"
+                    type="checkbox"
+                    checked={privateLeague}
+                    disabled={!privateCreationAvailable || submitting}
+                    onChange={(event) => setPrivateLeague(event.target.checked)}
+                    aria-describedby={privateCreationAvailable ? undefined : "private-league-status"}
+                  />
+                  Private league
+                </label>
+                {!privateCreationAvailable && (
+                  <p id="private-league-status" className="league-message">Private league creation is not available yet.</p>
+                )}
                 <button
                   className="button button-gold"
                   type="submit"
@@ -219,6 +259,21 @@ export default function LeaguePage() {
                         <p>
                           {league.memberCount} of {league.maxMembers} members
                         </p>
+                        {league.isPrivate && <p>Private league</p>}
+                        {league.isPrivate && league.inviteCode && (
+                          <div className="league-invite-code">
+                            <p>Invite code <code>{league.inviteCode}</code></p>
+                            <button
+                              type="button"
+                              className="button button-small button-outline"
+                              aria-label={`Copy code for ${league.name}`}
+                              onClick={() => void copyInviteCode(league)}
+                            >
+                              Copy code
+                            </button>
+                            {copyFeedback?.leagueId === league.id && <p role="status">{copyFeedback.message}</p>}
+                          </div>
+                        )}
                         <Link
                           className="button button-small button-gold"
                           aria-label={`Build your team in ${league.name}`}
