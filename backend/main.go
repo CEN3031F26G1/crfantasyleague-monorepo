@@ -73,6 +73,7 @@ type appConfig struct {
 	OAuth          *oauth2.Config
 	DB             *pgxpool.Pool
 	Leagues        database.LeagueStore
+	Rosters        database.LeagueRosterStore
 }
 
 func setCookie(c *gin.Context, name, value, path string, maxAge int, secure bool) {
@@ -339,6 +340,7 @@ func newRouter(config appConfig, key *rsa.PrivateKey) *gin.Engine {
 			c.JSON(http.StatusOK, league)
 		}
 	})
+	registerLeagueRosterRoutes(api, config.Rosters, frontend)
 	return r
 }
 
@@ -393,7 +395,7 @@ func main() {
 	http.DefaultClient.Timeout = 15 * time.Second
 	r := newRouter(appConfig{
 		FrontendURL: frontend, SecureCookies: callback.Scheme == "https",
-		DB: db, Leagues: database.NewLeagueStore(db),
+		DB: db, Leagues: database.NewLeagueStore(db), Rosters: database.NewLeagueRosterStore(db),
 		DiscordUserURL: "https://discord.com/api/users/@me",
 		OAuth: &oauth2.Config{
 			ClientID:     envOr("DISCORD_CLIENT_ID", "1565415990093684767"),

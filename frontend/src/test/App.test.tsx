@@ -18,6 +18,7 @@ function mount(
   signedIn = false,
   leagues: TestLeague[] = [],
   publicLeagues: TestLeague[] = [],
+  savedRosters = new Map<string, string[]>(),
 ) {
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
@@ -46,6 +47,20 @@ function mount(
       const joinedLeague = { ...league, memberCount: league.memberCount + 1 };
       leagues.unshift(joinedLeague);
       return Response.json(joinedLeague);
+    }
+    const rosterMatch = url.match(/^\/api\/leagues\/(\d+)\/roster$/);
+    if (rosterMatch) {
+      if (!signedIn) return new Response(null, { status: 401 });
+      const leagueId = rosterMatch[1];
+      if (!leagues.some((league) => league.id === leagueId)) {
+        return new Response(null, { status: 404 });
+      }
+      if (init?.method === "PUT") {
+        const { playerIds } = JSON.parse(String(init.body)) as { playerIds: string[] };
+        savedRosters.set(leagueId, playerIds);
+        return new Response(null, { status: 204 });
+      }
+      return Response.json({ playerIds: savedRosters.get(leagueId) ?? [] });
     }
     if (url === "/api/leagues") {
       if (!signedIn) return new Response(null, { status: 401 });
@@ -326,7 +341,6 @@ describe("league creation", () => {
 
 describe("league team builder", () => {
   it("caps the roster at four players and lets a new player replace a pick", async () => {
-    localStorage.clear();
     const user = userEvent.setup();
     mount("/leagues/42/team", true, [
       { id: "42", name: "Test League", maxMembers: 8, memberCount: 3 },
@@ -352,19 +366,25 @@ describe("league team builder", () => {
     expect(picks.getAllByRole("button", { name: /^Remove/ })).toHaveLength(4);
   });
 
-  it("opens from a joined league and keeps each league's roster separate", async () => {
-    localStorage.clear();
+  it("saves via the API and loads each league's own roster after remounting", async () => {
     const user = userEvent.setup();
-    mount("/leagues", true, [], [
+    const leagues: TestLeague[] = [];
+    const savedRosters = new Map<string, string[]>();
+    const { fetchMock, unmount } = mount("/leagues", true, leagues, [
       { id: "1", name: "Crown Club", maxMembers: 8, memberCount: 3 },
       { id: "2", name: "Friendly Battles", maxMembers: 6, memberCount: 2 },
-    ]);
+    ], savedRosters);
 
     await user.click(await screen.findByRole("button", { name: "Join Crown Club" }));
     await user.click(await screen.findByRole("link", { name: "Build your team in Crown Club" }));
     expect(await screen.findByRole("heading", { name: "Crown Club roster" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Add Pedro to team" }));
     await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByRole("button", { name: "Edit" })).toBeEnabled();
+    expect(fetchMock).toHaveBeenCalledWith("/api/leagues/1/roster", expect.objectContaining({
+      method: "PUT",
+      body: JSON.stringify({ playerIds: ["pedro"] }),
+    }));
 
     await user.click(screen.getByRole("link", { name: "Back to leagues" }));
     await user.click(await screen.findByRole("button", { name: "Join Friendly Battles" }));
@@ -373,13 +393,50 @@ describe("league team builder", () => {
     expect(friendRoster.getByRole("button", { name: "Save" })).toBeDisabled();
     await user.click(screen.getByRole("button", { name: "Add Mugi to team" }));
     await user.click(friendRoster.getByRole("button", { name: "Save" }));
+    expect(await friendRoster.findByRole("button", { name: "Edit" })).toBeEnabled();
 
-    await user.click(screen.getByRole("link", { name: "Back to leagues" }));
-    await user.click(await screen.findByRole("link", { name: "Build your team in Crown Club" }));
+    unmount();
+    mount("/leagues/1/team", true, leagues, [], savedRosters);
     const crownRoster = within(await screen.findByRole("region", { name: "Crown Club roster" }));
     expect(crownRoster.getByRole("button", { name: "Edit" })).toBeEnabled();
     expect(crownRoster.getByText("Pedro")).toBeInTheDocument();
     expect(crownRoster.queryByText("Mugi")).toBeNull();
+  });
+
+  it("keeps edits when the server rejects a save", async () => {
+    const user = userEvent.setup();
+    const { fetchMock } = mount("/leagues/42/team", true, [
+      { id: "42", name: "Test League", maxMembers: 8, memberCount: 3 },
+    ]);
+    await user.click(await screen.findByRole("button", { name: "Add Pedro to team" }));
+    fetchMock.mockResolvedValueOnce(Response.json({ error: "Player not available" }, { status: 400 }));
+
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Player not available");
+    expect(screen.getByRole("button", { name: "Remove Pedro from team" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
+  });
+
+  it("blocks editing when loading fails and lets the user retry", async () => {
+    const user = userEvent.setup();
+    const { fetchMock } = mount("/leagues/42/team", true, [
+      { id: "42", name: "Test League", maxMembers: 8, memberCount: 3 },
+    ], [], new Map([["42", ["pedro"]]]));
+    const fetch = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (input, init) => {
+      if (String(input) === "/api/leagues/42/roster") {
+        fetchMock.mockImplementation(fetch);
+        return new Response(null, { status: 500 });
+      }
+      return fetch(input, init);
+    });
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn’t load your roster");
+    expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Retry" }));
+    const roster = within(await screen.findByRole("region", { name: "Test League roster" }));
+    expect(roster.getByText("Pedro")).toBeVisible();
+    expect(roster.getByRole("button", { name: "Edit" })).toBeEnabled();
   });
 
   it("does not open the builder for a league the user has not joined", async () => {
