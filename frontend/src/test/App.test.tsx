@@ -324,6 +324,32 @@ describe("league creation", () => {
   });
 });
 
+describe("league standings", () => {
+  it("opens the standings for the selected league and returns to My Leagues", async () => {
+    const user = userEvent.setup();
+    mount("/leagues", true, [
+      { id: "1", name: "Crown Club", maxMembers: 8, memberCount: 4 },
+      { id: "2", name: "Friendly Battles", maxMembers: 6, memberCount: 3 },
+    ]);
+
+    await user.click(await screen.findByRole("link", { name: "Standings for Friendly Battles" }));
+    expect(await screen.findByRole("heading", { name: "Friendly Battles standings" })).toBeVisible();
+    await user.click(screen.getByRole("link", { name: "Back to leagues" }));
+    expect(await screen.findByRole("heading", { name: "My leagues" })).toBeVisible();
+  });
+
+  it("redirects signed-out visitors to sign in", async () => {
+    const { fetchMock } = mount("/leagues/1/standings");
+    expect(await screen.findByRole("link", { name: /Continue with Discord/ })).toBeVisible();
+    expect(fetchMock.mock.calls.some(([input]) => String(input).startsWith("/api/leagues"))).toBe(false);
+  });
+
+  it("requires membership to open the standings directly", async () => {
+    mount("/leagues/1/standings", true);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Join this league to see its standings.");
+  });
+});
+
 describe("league team builder", () => {
   it("caps the roster at four players and lets a new player replace a pick", async () => {
     localStorage.clear();

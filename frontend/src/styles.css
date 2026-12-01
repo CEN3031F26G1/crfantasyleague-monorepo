@@ -1183,6 +1183,12 @@ main:has(> .login-page) { display: flex; }
   color: #c5d5e8;
   font-size: 12px;
 }
+.league-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
 .league-message {
   margin: 0;
 }
