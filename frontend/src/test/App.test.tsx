@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
@@ -319,6 +319,33 @@ describe("league creation", () => {
 });
 
 describe("league team builder", () => {
+  it("caps the roster at four players and lets a new player replace a pick", async () => {
+    localStorage.clear();
+    const user = userEvent.setup();
+    mount("/leagues/42/team", true, [
+      { id: "42", name: "Test League", maxMembers: 8, memberCount: 3 },
+    ]);
+    const roster = await screen.findByRole("region", { name: "Test League roster" });
+    const picks = within(roster);
+    for (const name of ["Pedro", "Mugi", "Clown", "SandBox"]) {
+      await user.click(screen.getByRole("button", { name: `Add ${name} to team` }));
+    }
+    expect(picks.getAllByRole("button", { name: /^Remove/ })).toHaveLength(4);
+    expect(roster.querySelectorAll(".team-roster-slot")).toHaveLength(0);
+    const woo = screen.getByRole("button", { name: "Woo" });
+    expect(woo).toHaveAttribute("aria-disabled", "true");
+    expect(woo).toHaveAttribute("draggable", "false");
+    fireEvent.click(woo);
+    fireEvent.drop(roster, {
+      dataTransfer: { types: ["application/x-royale-fantasy-player"], getData: () => "woo" },
+    });
+    expect(picks.getAllByRole("button", { name: /^Remove/ })).toHaveLength(4);
+    await user.click(picks.getByRole("button", { name: "Remove Pedro from team" }));
+    await user.click(screen.getByRole("button", { name: "Add Woo to team" }));
+    expect(picks.getByRole("button", { name: "Remove Woo from team" })).toBeVisible();
+    expect(picks.getAllByRole("button", { name: /^Remove/ })).toHaveLength(4);
+  });
+
   it("opens from a joined league and keeps each league's roster separate", async () => {
     localStorage.clear();
     const user = userEvent.setup();
