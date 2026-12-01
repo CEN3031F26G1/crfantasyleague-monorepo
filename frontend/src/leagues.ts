@@ -3,6 +3,8 @@ export type League = {
   name: string;
   maxMembers: number;
   memberCount: number;
+  isPrivate?: boolean;
+  inviteCode?: string;
 };
 
 export async function fetchJoinedLeagues(signal?: AbortSignal): Promise<League[]> {

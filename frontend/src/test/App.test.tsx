@@ -11,6 +11,8 @@ type TestLeague = {
   name: string;
   maxMembers: number;
   memberCount: number;
+  isPrivate?: boolean;
+  inviteCode?: string;
 };
 
 function mount(
@@ -53,12 +55,14 @@ function mount(
         const request = JSON.parse(String(init.body)) as {
           name: string;
           maxMembers: number;
+          isPrivate?: boolean;
         };
         const league = {
           id: "42",
           name: request.name,
           maxMembers: request.maxMembers,
           memberCount: 1,
+          ...(request.isPrivate ? { isPrivate: true, inviteCode: "OWNER-CODE" } : {}),
         };
         leagues.unshift(league);
         return Response.json(league, { status: 201 });
@@ -325,11 +329,13 @@ describe("league creation", () => {
   });
 
   it("creates a league with its first member and reloads the account list", async () => {
+    vi.stubEnv("VITE_PRIVATE_LEAGUE_CREATE_ENABLED", "false");
     const persistedLeagues: TestLeague[] = [];
     const { fetchMock, unmount } = mount("/leagues", true, persistedLeagues);
     const user = userEvent.setup();
 
     await screen.findByRole("heading", { name: "My leagues" });
+    expect(screen.getByRole("checkbox", { name: "Private league" })).toBeDisabled();
     await user.type(screen.getByLabelText("League name"), "Crown Club");
     await user.type(screen.getByLabelText("Member limit"), "6");
     await user.click(screen.getByRole("button", { name: "Create league" }));
@@ -356,6 +362,33 @@ describe("league creation", () => {
     ).toHaveLength(1);
   });
 
+  it("creates a private league and copies the invite code returned by the server", async () => {
+    vi.stubEnv("VITE_PRIVATE_LEAGUE_CREATE_ENABLED", "true");
+    const user = userEvent.setup();
+    const createdLeagues: TestLeague[] = [];
+    const { fetchMock, unmount } = mount("/leagues", true, createdLeagues);
+    const clipboard = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
+
+    await user.type(await screen.findByRole("textbox", { name: "League name" }), "Private test league");
+    await user.type(screen.getByRole("spinbutton", { name: "Member limit" }), "4");
+    await user.click(screen.getByRole("checkbox", { name: "Private league" }));
+    await user.click(screen.getByRole("button", { name: "Create league" }));
+
+    expect(fetchMock).toHaveBeenCalledWith("/api/leagues", expect.objectContaining({
+      method: "POST",
+      body: JSON.stringify({ name: "Private test league", maxMembers: 4, isPrivate: true }),
+    }));
+    expect(await screen.findByText("OWNER-CODE")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Copy code for Private test league" }));
+    expect(clipboard).toHaveBeenCalledWith("OWNER-CODE");
+    expect(await screen.findByText("Invite code copied.")).toBeVisible();
+
+    unmount();
+    mount("/leagues", true, createdLeagues);
+    expect(await screen.findByText("OWNER-CODE")).toBeVisible();
+    clipboard.mockRestore();
+  });
+
   it("joins a public league and shows the membership after reloading", async () => {
     const persistedLeagues: TestLeague[] = [];
     const publicLeagues = [
@@ -370,7 +403,7 @@ describe("league creation", () => {
     const user = userEvent.setup();
 
     await screen.findByRole("heading", { name: "Explore public leagues" });
-    await user.click(screen.getByRole("button", { name: "Join Open Arena" }));
+    await user.click(await screen.findByRole("button", { name: "Join Open Arena" }));
 
     expect(await screen.findByText("Open Arena joined.")).toBeInTheDocument();
     expect(screen.getByText("3 of 4 members")).toBeInTheDocument();
