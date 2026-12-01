@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import App from "../App";
 import { AuthProvider } from "../auth";
 import { players } from "../components";
@@ -257,7 +257,10 @@ describe("authentication UI", () => {
 });
 
 describe("league creation", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
   it("shows the invite-code panel without offering to join before the API is available", async () => {
+    vi.stubEnv("VITE_LEAGUE_INVITE_PATH", "");
     const user = userEvent.setup();
     const { fetchMock } = mount("/leagues", true);
     const panel = within(await screen.findByRole("region", { name: "Join a private league" }));
@@ -268,6 +271,57 @@ describe("league creation", () => {
     expect(panel.getByRole("button", { name: "Join" })).toBeDisabled();
     expect(panel.getByText("Joining by invite code is not available yet.")).toBeVisible();
     expect(fetchMock.mock.calls.some(([, init]) => init?.method === "POST")).toBe(false);
+  });
+
+  it("trims the invite, waits for confirmation, and adds the joined league", async () => {
+    const path = "/api/leagues/join-by-invite";
+    vi.stubEnv("VITE_LEAGUE_INVITE_PATH", path);
+    const user = userEvent.setup();
+    const { fetchMock } = mount("/leagues", true);
+    const fetchOther = fetchMock.getMockImplementation()!;
+    let finishJoin: (response: Response) => void = () => {};
+    const pendingJoin = new Promise<Response>((resolve) => { finishJoin = resolve; });
+    fetchMock.mockImplementation((input, init) => String(input) === path ? pendingJoin : fetchOther(input, init));
+
+    const panel = within(await screen.findByRole("region", { name: "Join a private league" }));
+    const code = panel.getByRole("textbox", { name: "Invite code" });
+    const join = panel.getByRole("button", { name: "Join" });
+    expect(join).toBeDisabled();
+    await user.type(code, "  DemoCode  ");
+    await user.click(join);
+    expect(panel.getByRole("button", { name: "Joining…" })).toBeDisabled();
+    expect(fetchMock).toHaveBeenCalledWith(path, expect.objectContaining({
+      method: "POST",
+      body: JSON.stringify({ inviteCode: "DemoCode" }),
+    }));
+
+    finishJoin(Response.json({ id: "44", name: "Private test league", maxMembers: 8, memberCount: 2 }));
+    const joined = within(screen.getByRole("region", { name: "Your leagues" }));
+    expect(await joined.findByRole("heading", { name: "Private test league" })).toBeVisible();
+    expect(code).toHaveValue("");
+  });
+
+  it.each([
+    [404, "Invalid invite code."],
+    [409, "This league is full."],
+  ])("keeps the invite code and shows the error for response %s", async (status, error) => {
+    const path = "/api/leagues/join-by-invite";
+    vi.stubEnv("VITE_LEAGUE_INVITE_PATH", path);
+    const user = userEvent.setup();
+    const { fetchMock } = mount("/leagues", true);
+    const fetchOther = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (input, init) => String(input) === path
+      ? Response.json({ error }, { status })
+      : fetchOther(input, init));
+
+    const panel = within(await screen.findByRole("region", { name: "Join a private league" }));
+    const code = panel.getByRole("textbox", { name: "Invite code" });
+    await user.type(code, "TryThis");
+    await user.click(panel.getByRole("button", { name: "Join" }));
+
+    expect(await panel.findByRole("alert")).toHaveTextContent(error);
+    expect(code).toHaveValue("TryThis");
+    expect(panel.getByRole("button", { name: "Join" })).toBeEnabled();
   });
 
   it("creates a league with its first member and reloads the account list", async () => {
