@@ -1130,6 +1130,9 @@ main:has(> .login-page) { display: flex; }
   display: grid;
   gap: 10px;
 }
+.league-invite {
+  margin-block: 16px;
+}
 .league-form h2,
 .league-list h2 {
   margin: 0 0 10px;

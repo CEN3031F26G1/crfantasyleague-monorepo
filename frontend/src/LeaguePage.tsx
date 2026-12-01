@@ -231,6 +231,23 @@ export default function LeaguePage() {
                 )}
               </section>
             </div>
+            <section className="league-form league-invite" aria-labelledby="league-invite-title">
+              <h2 id="league-invite-title">Join a private league</h2>
+              <label htmlFor="league-invite-code">Invite code</label>
+              <input
+                id="league-invite-code"
+                name="inviteCode"
+                type="text"
+                autoComplete="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                aria-describedby="league-invite-status"
+              />
+              <p id="league-invite-status" className="league-message">
+                Joining by invite code is not available yet.
+              </p>
+              <button className="button button-gold" type="button" disabled>Join</button>
+            </section>
             <section
               className="league-list"
               aria-labelledby="public-league-list-title"

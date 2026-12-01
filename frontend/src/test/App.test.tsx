@@ -257,6 +257,19 @@ describe("authentication UI", () => {
 });
 
 describe("league creation", () => {
+  it("shows the invite-code panel without offering to join before the API is available", async () => {
+    const user = userEvent.setup();
+    const { fetchMock } = mount("/leagues", true);
+    const panel = within(await screen.findByRole("region", { name: "Join a private league" }));
+    const code = panel.getByRole("textbox", { name: "Invite code" });
+
+    await user.type(code, "TEST-CODE");
+    expect(code).toHaveValue("TEST-CODE");
+    expect(panel.getByRole("button", { name: "Join" })).toBeDisabled();
+    expect(panel.getByText("Joining by invite code is not available yet.")).toBeVisible();
+    expect(fetchMock.mock.calls.some(([, init]) => init?.method === "POST")).toBe(false);
+  });
+
   it("creates a league with its first member and reloads the account list", async () => {
     const persistedLeagues: TestLeague[] = [];
     const { fetchMock, unmount } = mount("/leagues", true, persistedLeagues);
