@@ -252,9 +252,6 @@ export default function LeaguePage() {
                     {leagues.map((league) => (
                       <li key={league.id} className="league-card">
                         <h3>{league.name}</h3>
-                        <p>
-                          {league.memberCount} of {league.maxMembers} members
-                        </p>
                         {league.isPrivate && <p>Private league</p>}
                         {league.isPrivate && league.inviteCode && (
                           <div className="league-invite-code">
@@ -270,6 +267,9 @@ export default function LeaguePage() {
                             {copyFeedback?.leagueId === league.id && <p role="status">{copyFeedback.message}</p>}
                           </div>
                         )}
+                        <p>
+                          {league.memberCount} of {league.maxMembers} members
+                        </p>
                         <Link
                           className="button button-small button-gold"
                           aria-label={`Build your team in ${league.name}`}
