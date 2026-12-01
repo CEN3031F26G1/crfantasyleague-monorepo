@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import LeagueMemberPage from "./LeagueMemberPage";
+import LeagueStandingsTable from "./LeagueStandingsTable";
 
 export default function LeagueStandingsPage() {
   return (
@@ -10,8 +11,8 @@ export default function LeagueStandingsPage() {
             <Link to="/leagues" className="inline-link">Back to leagues</Link>
             <header className="league-heading">
               <h1 id="standings-title">{league.name} standings</h1>
-              <p>League scores will appear here.</p>
             </header>
+            <LeagueStandingsTable standings={[]} />
           </div>
         </section>
       )}
