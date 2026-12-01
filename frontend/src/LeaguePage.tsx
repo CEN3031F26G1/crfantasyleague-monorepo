@@ -229,13 +229,9 @@ export default function LeaguePage() {
                     checked={privateLeague}
                     disabled={!privateCreationAvailable || submitting}
                     onChange={(event) => setPrivateLeague(event.target.checked)}
-                    aria-describedby={privateCreationAvailable ? undefined : "private-league-status"}
                   />
                   Private league
                 </label>
-                {!privateCreationAvailable && (
-                  <p id="private-league-status" className="league-message">Private league creation is not available yet.</p>
-                )}
                 <button
                   className="button button-gold"
                   type="submit"
