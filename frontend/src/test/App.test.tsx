@@ -303,7 +303,7 @@ describe("league creation", () => {
     const user = userEvent.setup();
 
     await screen.findByRole("heading", { name: "Explore public leagues" });
-    await user.click(screen.getByRole("button", { name: "Join Open Arena" }));
+    await user.click(await screen.findByRole("button", { name: "Join Open Arena" }));
 
     expect(await screen.findByText("Open Arena joined.")).toBeInTheDocument();
     expect(screen.getByText("3 of 4 members")).toBeInTheDocument();
@@ -334,6 +334,10 @@ describe("league standings", () => {
 
     await user.click(await screen.findByRole("link", { name: "Standings for Friendly Battles" }));
     expect(await screen.findByRole("heading", { name: "Friendly Battles standings" })).toBeVisible();
+    const table = screen.getByRole("table", { name: "Friendly Battles standings" });
+    expect(within(table).getByRole("columnheader", { name: "Points" })).toBeVisible();
+    expect(within(table).getByText("No scores yet.")).toBeVisible();
+    expect(within(table).getAllByRole("row")).toHaveLength(2);
     await user.click(screen.getByRole("link", { name: "Back to leagues" }));
     expect(await screen.findByRole("heading", { name: "My leagues" })).toBeVisible();
   });
@@ -348,6 +352,7 @@ describe("league standings", () => {
     mount("/leagues/1/standings", true);
     expect(await screen.findByRole("alert")).toHaveTextContent("Join this league to see its standings.");
   });
+
 });
 
 describe("league team builder", () => {

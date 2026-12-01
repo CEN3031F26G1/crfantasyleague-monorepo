@@ -1192,6 +1192,35 @@ main:has(> .login-page) { display: flex; }
 .league-message {
   margin: 0;
 }
+.standings-panel {
+  overflow-x: auto;
+}
+.standings-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+.standings-table th,
+.standings-table td {
+  padding: 12px 8px;
+  border-bottom: 1px solid #385471;
+}
+.standings-table thead th {
+  color: #c5d5e8;
+  font-size: 13px;
+}
+.standings-table tr > :last-child:not(.standings-empty) {
+  text-align: right;
+}
+.standings-table .standings-empty {
+  border-bottom: 0;
+}
+.standings-own-team {
+  display: block;
+  color: #ffd477;
+  font-size: 12px;
+}
 .league-feedback {
   margin: 16px 0 0;
   color: #a9d8bd;
