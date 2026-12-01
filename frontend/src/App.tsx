@@ -258,7 +258,7 @@ function Home() {
                 Pick the players you believe in. Put your Clash Royale knowledge
                 behind a roster of your own.
               </p>
-              <span className="coming-label">Coming soon</span>
+              <Link to="/leagues" className="inline-link">Build your team</Link>
             </article>
             <article>
               <span className="step-icon">
@@ -513,6 +513,7 @@ export default function App() {
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/players" element={<Catalog />} />
+          <Route path="/team-builder" element={<Navigate to="/leagues" replace />} />
           <Route path="/leagues" element={<LeaguePage />} />
           <Route path={leagueTeamPath} element={<LeagueTeamPage />} />
           <Route path="/login" element={<Login />} />
