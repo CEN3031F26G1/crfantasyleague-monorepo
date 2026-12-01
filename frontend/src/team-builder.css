@@ -1,0 +1,192 @@
+.team-leagues-back {
+  margin: 0 0 12px;
+}
+
+.team-roster {
+  min-height: 148px;
+  padding: 18px;
+  border: 1px dashed #71879f;
+  border-radius: 12px;
+  background: #0c2038;
+}
+
+.team-roster-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.team-save,
+.team-save:hover {
+  border-color: #499d6c;
+  background: #21643e;
+  color: #fff;
+}
+
+.team-save:disabled {
+  cursor: not-allowed;
+}
+
+.team-roster-heading h1,
+.team-players-title {
+  margin: 0;
+  font-size: 1.3rem;
+}
+
+.team-pool-selected {
+  color: var(--gold);
+  font-size: 0.85rem;
+}
+
+.team-roster p {
+  margin: 8px 0 0;
+  color: #b4c5d9;
+}
+
+.team-card-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: clamp(6px, 1.4vw, 16px);
+  max-width: 720px;
+  margin-inline: auto;
+}
+
+.team-roster-cards {
+  margin-block: 16px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.team-roster-slot,
+.team-roster-player {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  min-height: clamp(95px, 13vw, 166px);
+  overflow: hidden;
+  border-radius: 10px;
+}
+
+.team-roster-slot {
+  place-items: center;
+  border: 1px dashed #526980;
+  background: #091a2e;
+  color: #7892af;
+}
+
+.team-roster-player {
+  position: relative;
+  grid-template-rows: 1fr auto;
+  padding: 0;
+  border: 1px solid #ad8c54;
+  background: #17314d;
+}
+
+.team-roster-player:hover {
+  border-color: var(--gold);
+}
+
+.team-roster-player:disabled {
+  cursor: default;
+  opacity: 1;
+}
+
+.team-roster[data-editing="false"] {
+  border-style: solid;
+}
+
+.team-roster-portrait {
+  display: grid;
+  place-items: center;
+  padding: 12px 6px;
+  background: radial-gradient(ellipse at 50% 0%, #4279a5, #132c4b 80%);
+}
+
+.team-roster-portrait .player-portrait,
+.team-pool-card .player-portrait {
+  width: clamp(40px, 8vw, 88px);
+  max-width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  border: 1px solid #d6b772;
+  border-radius: 12px;
+}
+
+.team-roster-portrait .portrait-fallback {
+  font-size: clamp(16px, 3vw, 28px);
+}
+
+.team-roster-player-name {
+  padding: 6px 3px;
+  border-top: 1px solid #766341;
+  background: #0b1e35;
+  color: #ffdb88;
+  font-size: clamp(0.64rem, 1.3vw, 0.95rem);
+  font-weight: 700;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.team-roster-remove {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+}
+
+.team-players-title {
+  margin: 24px 0 12px;
+}
+
+.team-pool-card {
+  text-align: center;
+  user-select: none;
+}
+
+.team-pool-card .player-card-body {
+  padding: 8px 3px 0;
+}
+
+.team-pool-card .player-card-heading h2,
+.team-pool-card .player-country {
+  justify-content: center;
+  font-size: clamp(0.64rem, 1.3vw, 0.95rem);
+  overflow-wrap: anywhere;
+}
+
+.team-pool-card .player-country {
+  flex-wrap: wrap;
+  gap: 3px;
+  margin-bottom: 8px;
+}
+
+.team-pool-card[data-selected="true"] {
+  border-color: var(--gold);
+}
+
+.team-pool-selected {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  padding: 3px 6px;
+  border-radius: 4px;
+  background: #0c2038;
+  font-size: clamp(0.56rem, 1.3vw, 0.85rem);
+}
+
+.team-pool-pick {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+}
+
+.team-pool-pick:focus-visible {
+  outline-offset: -3px;
+}
+
+.team-pool-pick[aria-disabled="true"] {
+  cursor: default;
+}

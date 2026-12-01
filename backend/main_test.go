@@ -1,15 +1,19 @@
 package main
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/rsa"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
+
+	"crfantasyleague/backend/database"
 
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
@@ -17,6 +21,10 @@ import (
 )
 
 func testApp(t *testing.T) (*gin.Engine, *rsa.PrivateKey) {
+	return testAppWithLeagueStore(t, nil)
+}
+
+func testAppWithLeagueStore(t *testing.T, leagueStore database.LeagueStore) (*gin.Engine, *rsa.PrivateKey) {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
@@ -45,11 +53,64 @@ func testApp(t *testing.T) (*gin.Engine, *rsa.PrivateKey) {
 	t.Cleanup(discord.Close)
 	return newRouter(appConfig{
 		FrontendURL: "http://localhost:5173", DiscordUserURL: discord.URL + "/me",
+		Leagues: leagueStore,
 		OAuth: &oauth2.Config{
 			ClientID: "test-client", ClientSecret: "test-secret", RedirectURL: "http://localhost:8080/auth/callback", Scopes: []string{"identify"},
 			Endpoint: oauth2.Endpoint{AuthURL: discord.URL + "/authorize", TokenURL: discord.URL + "/token"},
 		},
 	}, key), key
+}
+
+type memoryLeagueStore struct {
+	leagues       []database.League
+	publicLeagues []database.League
+	ownerID       string
+	joinLeagueID  int64
+	joinUserID    string
+	joinError     error
+}
+
+func (store *memoryLeagueStore) CreateLeague(
+	_ context.Context,
+	name string,
+	maxMembers int32,
+	ownerID string,
+) (database.League, error) {
+	store.ownerID = ownerID
+	league := database.League{
+		ID: "42", Name: name, MaxMembers: maxMembers, MemberCount: 1,
+	}
+	store.leagues = append([]database.League{league}, store.leagues...)
+	return league, nil
+}
+
+func (store *memoryLeagueStore) ListLeagues(_ context.Context, userID string) ([]database.League, error) {
+	if userID != store.ownerID {
+		return []database.League{}, nil
+	}
+	return store.leagues, nil
+}
+
+func (store *memoryLeagueStore) ListPublicLeagues(_ context.Context, _ string) ([]database.League, error) {
+	return store.publicLeagues, nil
+}
+
+func (store *memoryLeagueStore) JoinPublicLeague(
+	_ context.Context,
+	leagueID int64,
+	userID string,
+) (database.League, error) {
+	store.joinLeagueID = leagueID
+	store.joinUserID = userID
+	if store.joinError != nil {
+		return database.League{}, store.joinError
+	}
+	for _, league := range store.publicLeagues {
+		if league.ID == strconv.FormatInt(leagueID, 10) {
+			return league, nil
+		}
+	}
+	return database.League{}, database.ErrLeagueNotFound
 }
 
 func TestOAuthRoundTrip(t *testing.T) {
@@ -210,5 +271,136 @@ func TestSecureCookies(t *testing.T) {
 	setCookie(c, sessionCookie, "example", "/", 100, true)
 	if cookies := rec.Result().Cookies(); len(cookies) != 1 || !cookies[0].Secure || !cookies[0].HttpOnly {
 		t.Fatal("HTTPS session cookie must be Secure and HttpOnly")
+	}
+}
+
+func TestLeagueCreationAddsCreatorAndListsMembership(t *testing.T) {
+	store := &memoryLeagueStore{}
+	router, key := testAppWithLeagueStore(t, store)
+	raw, err := jwt.NewWithClaims(jwt.SigningMethodRS256, sessionClaims{
+		RegisteredClaims: jwt.RegisteredClaims{
+			Subject:   "12345",
+			Issuer:    "crfantasyleague",
+			ExpiresAt: jwt.NewNumericDate(time.Now().Add(time.Hour)),
+		},
+	}).SignedString(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	invalid := httptest.NewRequest(http.MethodPost, "/api/leagues", strings.NewReader(
+		`{"name":"Crown Club","maxMembers":0}`,
+	))
+	invalid.AddCookie(&http.Cookie{Name: sessionCookie, Value: raw})
+	invalid.Header.Set("Origin", "http://localhost:5173")
+	invalidResponse := httptest.NewRecorder()
+	router.ServeHTTP(invalidResponse, invalid)
+	if invalidResponse.Code != http.StatusBadRequest {
+		t.Fatalf("invalid member limit returned %d", invalidResponse.Code)
+	}
+
+	create := httptest.NewRequest(http.MethodPost, "/api/leagues", strings.NewReader(
+		`{"name":" Crown Club ","maxMembers":6}`,
+	))
+	create.AddCookie(&http.Cookie{Name: sessionCookie, Value: raw})
+	create.Header.Set("Origin", "http://localhost:5173")
+	createResponse := httptest.NewRecorder()
+	router.ServeHTTP(createResponse, create)
+	var created database.League
+	if err := json.Unmarshal(createResponse.Body.Bytes(), &created); err != nil {
+		t.Fatal(err)
+	}
+	if createResponse.Code != http.StatusCreated ||
+		created.ID != "42" ||
+		created.Name != "Crown Club" ||
+		created.MaxMembers != 6 ||
+		created.MemberCount != 1 ||
+		store.ownerID != "12345" {
+		t.Fatalf("unexpected create result: %d %s owner=%q", createResponse.Code, createResponse.Body.String(), store.ownerID)
+	}
+
+	list := httptest.NewRequest(http.MethodGet, "/api/leagues", nil)
+	list.AddCookie(&http.Cookie{Name: sessionCookie, Value: raw})
+	listResponse := httptest.NewRecorder()
+	router.ServeHTTP(listResponse, list)
+	var leagues []database.League
+	if err := json.Unmarshal(listResponse.Body.Bytes(), &leagues); err != nil {
+		t.Fatal(err)
+	}
+	if listResponse.Code != http.StatusOK || len(leagues) != 1 || leagues[0].ID != created.ID {
+		t.Fatalf("unexpected league list: %d %s", listResponse.Code, listResponse.Body.String())
+	}
+}
+
+func TestPublicLeagueDiscoveryAndJoinRoutes(t *testing.T) {
+	store := &memoryLeagueStore{
+		publicLeagues: []database.League{{
+			ID: "43", Name: "Open Arena", MaxMembers: 4, MemberCount: 2,
+		}},
+	}
+	router, key := testAppWithLeagueStore(t, store)
+	raw, err := jwt.NewWithClaims(jwt.SigningMethodRS256, sessionClaims{
+		RegisteredClaims: jwt.RegisteredClaims{
+			Subject:   "12345",
+			Issuer:    "crfantasyleague",
+			ExpiresAt: jwt.NewNumericDate(time.Now().Add(time.Hour)),
+		},
+	}).SignedString(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	discover := httptest.NewRequest(http.MethodGet, "/api/leagues/public", nil)
+	discover.AddCookie(&http.Cookie{Name: sessionCookie, Value: raw})
+	discoverResponse := httptest.NewRecorder()
+	router.ServeHTTP(discoverResponse, discover)
+	var publicLeagues []database.League
+	if err := json.Unmarshal(discoverResponse.Body.Bytes(), &publicLeagues); err != nil {
+		t.Fatal(err)
+	}
+	if discoverResponse.Code != http.StatusOK ||
+		len(publicLeagues) != 1 ||
+		publicLeagues[0].ID != "43" ||
+		publicLeagues[0].MemberCount != 2 {
+		t.Fatalf("unexpected public leagues: %d %s", discoverResponse.Code, discoverResponse.Body.String())
+	}
+
+	join := httptest.NewRequest(http.MethodPost, "/api/leagues/43/join", nil)
+	join.AddCookie(&http.Cookie{Name: sessionCookie, Value: raw})
+	join.Header.Set("Origin", "http://localhost:5173")
+	joinResponse := httptest.NewRecorder()
+	router.ServeHTTP(joinResponse, join)
+	var joined database.League
+	if err := json.Unmarshal(joinResponse.Body.Bytes(), &joined); err != nil {
+		t.Fatal(err)
+	}
+	if joinResponse.Code != http.StatusOK ||
+		joined.ID != "43" ||
+		store.joinLeagueID != 43 ||
+		store.joinUserID != "12345" {
+		t.Fatalf("unexpected join result: %d %s", joinResponse.Code, joinResponse.Body.String())
+	}
+
+	for _, scenario := range []struct {
+		name string
+		err  error
+		want int
+	}{
+		{"private league", database.ErrPrivateLeague, http.StatusNotFound},
+		{"already joined", database.ErrAlreadyMember, http.StatusConflict},
+		{"full league", database.ErrLeagueFull, http.StatusConflict},
+		{"missing league", database.ErrLeagueNotFound, http.StatusNotFound},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			store.joinError = scenario.err
+			request := httptest.NewRequest(http.MethodPost, "/api/leagues/43/join", nil)
+			request.AddCookie(&http.Cookie{Name: sessionCookie, Value: raw})
+			request.Header.Set("Origin", "http://localhost:5173")
+			response := httptest.NewRecorder()
+			router.ServeHTTP(response, request)
+			if response.Code != scenario.want {
+				t.Fatalf("join status = %d, want %d: %s", response.Code, scenario.want, response.Body.String())
+			}
+		})
 	}
 }
