@@ -79,10 +79,6 @@ CREATE TABLE player_match_stats (
     match_id BIGINT NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
     player_id BIGINT NOT NULL REFERENCES players(id),
     result TEXT NOT NULL CHECK (result IN ('win', 'loss', 'draw')),
-    towers_destroyed INTEGER NOT NULL DEFAULT 0
-        CHECK (towers_destroyed >= 0),
-    towers_lost INTEGER NOT NULL DEFAULT 0
-        CHECK (towers_lost >= 0),
     created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
     UNIQUE (match_id, player_id)

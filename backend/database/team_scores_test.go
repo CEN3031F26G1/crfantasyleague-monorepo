@@ -57,26 +57,12 @@ func baselineTeamScoreStats(
 
 	return []PlayerMatchStats{
 		{
-			MatchID:         matchID,
-			PlayerID:        playerIDs[0],
-			Result:          "win",
-			TowersDestroyed: 3,
-			TowersLost:      1,
+			MatchID:  matchID,
+			PlayerID: playerIDs[0],
+			Result:   "win",
 		},
-		{
-			MatchID:         matchID,
-			PlayerID:        playerIDs[1],
-			Result:          "loss",
-			TowersDestroyed: 1,
-			TowersLost:      3,
-		},
-		{
-			MatchID:         matchID,
-			PlayerID:        playerIDs[2],
-			Result:          "win",
-			TowersDestroyed: 3,
-			TowersLost:      0,
-		},
+		{MatchID: matchID, PlayerID: playerIDs[1], Result: "loss"},
+		{MatchID: matchID, PlayerID: playerIDs[2], Result: "win"},
 	}
 }
 
@@ -218,24 +204,24 @@ func TestTeamScoringIntegration(t *testing.T) {
 
 	t.Log("Nonexistent matches and teams correctly rejected!")
 
-	f.checkTeamScore(matchOneID, teamIDs[0], 14)
+	f.checkTeamScore(matchOneID, teamIDs[0], 7)
 
 	f.checkHistory(
 		teamIDs[0],
 		[]int64{matchOneID},
-		[]float64{14},
+		[]float64{7},
 	)
 
 	t.Log("Fantasy team score correctly calculated!")
 	t.Log("Players outside the captured roster correctly excluded!")
 	t.Log("Fantasy team score successfully stored!")
 
-	matchOneStats[0].TowersLost = 0
+	matchOneStats[0].Result = "draw"
 
 	f.saveStats(matchOneStats[0])
 	f.scorePlayer(matchOneID, playerIDs[0])
 
-	f.checkTeamScore(matchOneID, teamIDs[0], 15)
+	f.checkTeamScore(matchOneID, teamIDs[0], 0)
 
 	f.checkCount(1, `
 		SELECT COUNT(*)
@@ -255,7 +241,7 @@ func TestTeamScoringIntegration(t *testing.T) {
 
 	f.checkTotals(
 		teamIDs,
-		[]float64{15, 16, 15, 0, 0},
+		[]float64{0, 10, 0, 0, 0},
 	)
 
 	t.Log("Match-wide team scoring successfully completed!")
@@ -270,27 +256,9 @@ func TestTeamScoringIntegration(t *testing.T) {
 	f.saveMatch(1, "completed")
 
 	matchTwoStats := []PlayerMatchStats{
-		{
-			MatchID:         matchTwoID,
-			PlayerID:        playerIDs[0],
-			Result:          "win",
-			TowersDestroyed: 3,
-			TowersLost:      0,
-		},
-		{
-			MatchID:         matchTwoID,
-			PlayerID:        playerIDs[1],
-			Result:          "draw",
-			TowersDestroyed: 0,
-			TowersLost:      0,
-		},
-		{
-			MatchID:         matchTwoID,
-			PlayerID:        playerIDs[2],
-			Result:          "loss",
-			TowersDestroyed: 0,
-			TowersLost:      3,
-		},
+		{MatchID: matchTwoID, PlayerID: playerIDs[0], Result: "win"},
+		{MatchID: matchTwoID, PlayerID: playerIDs[1], Result: "draw"},
+		{MatchID: matchTwoID, PlayerID: playerIDs[2], Result: "loss"},
 	}
 
 	f.saveStats(matchTwoStats...)
@@ -303,7 +271,7 @@ func TestTeamScoringIntegration(t *testing.T) {
 		)
 	}
 
-	expectedTotals := []float64{34, 13, 34, 0, 0}
+	expectedTotals := []float64{13, 7, 13, 0, 0}
 
 	f.checkTotals(teamIDs, expectedTotals)
 
@@ -312,9 +280,9 @@ func TestTeamScoringIntegration(t *testing.T) {
 	matchIDs := []int64{matchOneID, matchTwoID}
 
 	expectedHistories := [][]float64{
-		{15, 19},
-		{16, -3},
-		{15, 19},
+		{0, 13},
+		{10, -3},
+		{0, 13},
 		{},
 		{0, 0},
 	}
@@ -343,7 +311,7 @@ func TestTeamScoringIntegration(t *testing.T) {
 			teamIDs[3],
 		},
 		[]int64{1, 1, 3, 4},
-		[]float64{34, 34, 13, 0},
+		[]float64{13, 13, 7, 0},
 	)
 
 	t.Log("League standings correctly ranked!")

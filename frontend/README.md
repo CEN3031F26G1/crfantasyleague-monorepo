@@ -21,7 +21,6 @@ Requirements: Node.js **22.12+** (or a current supported version), npm, Go as sp
    # Copy .env.example to .env if needed; set the Discord secret and DATABASE_URL.
    # Keep your existing .env and private.pem. Generate an RSA private key if absent:
    # openssl genrsa -out private.pem 2048
-   go run ./cmd/import_players data/players.json
    go run .
    ```
 
@@ -71,13 +70,16 @@ The catalog is a curated **October 30, 2026** snapshot, not a live API feed. All
 
 Nine players have locally served profile images from linked public player channels/accounts. Some players use artwork or logos as their profile image rather than a headshot. Seven players use explicit monogram fallbacks because a verified image could not be retrieved. No stock people or invented player portraits are used. Sources and image credits are also accessible inside each player dialog. Image rights remain with the original creators; verify usage permissions before a public/commercial launch.
 
-Edit `backend/data/players.json` to update the canonical catalog. With PostgreSQL running and `backend/.env` configured, run this from `backend/`:
+Edit `backend/data/players.json` to update the canonical catalog. The Go server imports the bundled catalog and World Finals results at startup, before serving requests. The import adds and updates rows by stable ID; it does not delete rows missing from the files. Both the public catalog and Team Builder fetch `GET /api/players`, which reads the same PostgreSQL table the roster API uses.
+
+For manual imports without restarting the server, run these from `backend/` with PostgreSQL running and `backend/.env` configured:
 
 ```sh
 go run ./cmd/import_players data/players.json
+go run ./cmd/import_results data/crl-2026-world-finals.json
 ```
 
-The importer adds and updates players by catalog ID; it does not delete rows missing from the file. Both the public catalog and Team Builder fetch `GET /api/players`, which reads the same PostgreSQL table the roster API uses. No server restart is needed after an import.
+The [World Finals results seed](../backend/data/crl-2026-world-finals.json) uses [DeckBeacon's published bracket and game-deck recap](https://www.deckbeacon.app/events/crl-2026-world-finals-decks). It covers November 6–8, 2026, and treats a **bracket series**, not an individual game, as a match. PostgreSQL stores the series result and games won for each player. Tower stats aren’t part of the app’s schema or scoring rules. On older databases, the non-destructive startup migration leaves any legacy tower columns and values intact and disables their zero defaults. This seed does not expose stats in profiles or calculate fantasy points.
 
 Put approved images in `frontend/public/players/` and update the verification date in `frontend/src/components.tsx` and source documentation. Keep `image` and `imageSource` null when no verified image is available.
 
