@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import App from "../App";
 import { AuthProvider } from "../auth";
 import players from "../../../backend/data/players.json";
@@ -305,25 +305,8 @@ describe("authentication UI", () => {
 });
 
 describe("league creation", () => {
-  afterEach(() => vi.unstubAllEnvs());
-
-  it("shows the invite-code panel without offering to join before the API is available", async () => {
-    vi.stubEnv("VITE_LEAGUE_INVITE_PATH", "");
-    const user = userEvent.setup();
-    const { fetchMock } = mount("/leagues", true);
-    const panel = within(await screen.findByRole("region", { name: "Join a private league" }));
-    const code = panel.getByRole("textbox", { name: "Invite code" });
-
-    await user.type(code, "TEST-CODE");
-    expect(code).toHaveValue("TEST-CODE");
-    expect(panel.getByRole("button", { name: "Join" })).toBeDisabled();
-    expect(panel.getByText("Joining by invite code is not available yet.")).toBeVisible();
-    expect(fetchMock.mock.calls.some(([, init]) => init?.method === "POST")).toBe(false);
-  });
-
   it("trims the invite, waits for confirmation, and adds the joined league", async () => {
     const path = "/api/leagues/join-by-invite";
-    vi.stubEnv("VITE_LEAGUE_INVITE_PATH", path);
     const user = userEvent.setup();
     const { fetchMock } = mount("/leagues", true);
     const fetchOther = fetchMock.getMockImplementation()!;
@@ -354,7 +337,6 @@ describe("league creation", () => {
     [409, "This league is full."],
   ])("keeps the invite code and shows the error for response %s", async (status, error) => {
     const path = "/api/leagues/join-by-invite";
-    vi.stubEnv("VITE_LEAGUE_INVITE_PATH", path);
     const user = userEvent.setup();
     const { fetchMock } = mount("/leagues", true);
     const fetchOther = fetchMock.getMockImplementation()!;
@@ -373,13 +355,12 @@ describe("league creation", () => {
   });
 
   it("creates a league with its first member and reloads the account list", async () => {
-    vi.stubEnv("VITE_PRIVATE_LEAGUE_CREATE_ENABLED", "false");
     const persistedLeagues: TestLeague[] = [];
     const { fetchMock, unmount } = mount("/leagues", true, persistedLeagues);
     const user = userEvent.setup();
 
     await screen.findByRole("heading", { name: "My leagues" });
-    expect(screen.getByRole("checkbox", { name: "Private league" })).toBeDisabled();
+    expect(screen.getByRole("checkbox", { name: "Private league" })).not.toBeChecked();
     await user.type(screen.getByLabelText("League name"), "Crown Club");
     await user.type(screen.getByLabelText("Member limit"), "6");
     await user.click(screen.getByRole("button", { name: "Create league" }));
@@ -407,7 +388,6 @@ describe("league creation", () => {
   });
 
   it("creates a private league and copies the invite code returned by the server", async () => {
-    vi.stubEnv("VITE_PRIVATE_LEAGUE_CREATE_ENABLED", "true");
     const user = userEvent.setup();
     const createdLeagues: TestLeague[] = [];
     const { fetchMock, unmount } = mount("/leagues", true, createdLeagues);

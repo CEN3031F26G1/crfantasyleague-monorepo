@@ -56,12 +56,14 @@ The frontend checks the session on load, window focus, and once per minute, and 
 
 - `/`: minimal responsive landing page, event facts, and public catalog CTAs.
 - `/players`: all 16 sourced qualifiers, name/country search, qualification filters, and player profiles. Filters are shareable through `?q=Japan&route=season`.
-- `/leagues`: create or join a public league and view your memberships.
+- `/leagues`: create public or private leagues, join public leagues or enter a private invite code, and view your memberships.
 - `/leagues/:leagueId/team`: draft up to four players and save your roster to your account.
 - `/login`: Discord sign-in and friendly OAuth cancellation/failure handling.
 - Other routes: a small 404 page.
 
-The Team Builder uses authenticated `GET` and `PUT /api/leagues/:id/roster`. The API uses catalog player IDs (for example, `pedro`), verifies league membership, and stores one roster per account per league. Old browser-only rosters are left untouched and are not imported. Private invite-code joining, automatic scoring, and standings are not wired into the app.
+The Team Builder uses authenticated `GET` and `PUT /api/leagues/:id/roster`. The API uses catalog player IDs (for example, `pedro`), verifies league membership, and stores one roster per account per league. Old browser-only rosters are left untouched and are not imported. Automatic scoring and standings are not wired into the app.
+
+A private league is hidden from public discovery. Its owner can copy the case-sensitive invite code from My Leagues. An authenticated player can submit it to `POST /api/leagues/join-by-invite`; the server enforces the league’s member limit. No frontend environment flags are needed.
 
 ## Player data and images
 

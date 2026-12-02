@@ -74,7 +74,7 @@ func TestJoinPublicLeagueSerializesLastSpot(t *testing.T) {
 	}
 
 	store := NewLeagueStore(pool)
-	createdLeague, err := store.CreateLeague(ctx, leagueName, 2, ownerID)
+	createdLeague, err := store.CreateLeague(ctx, leagueName, 2, ownerID, false)
 	if err != nil {
 		t.Fatal(err)
 	}
