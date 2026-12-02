@@ -1130,6 +1130,9 @@ main:has(> .login-page) { display: flex; }
   display: grid;
   gap: 10px;
 }
+.league-invite {
+  margin-block: 16px;
+}
 .league-form h2,
 .league-list h2 {
   margin: 0 0 10px;
@@ -1155,6 +1158,27 @@ main:has(> .login-page) { display: flex; }
 }
 .league-form input:focus {
   border-color: #bd9f57;
+}
+.league-private-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.league-form .league-private-toggle {
+  width: auto;
+  min-height: auto;
+  margin: 0;
+  accent-color: #ffd477;
+}
+.league-invite-code {
+  margin-block: 8px;
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+}
+.league-invite-code code {
+  color: #ffd477;
+  overflow-wrap: anywhere;
 }
 .league-form .button {
   justify-self: start;
