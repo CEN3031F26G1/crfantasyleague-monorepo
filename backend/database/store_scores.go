@@ -52,15 +52,11 @@ func CalculateAndSavePlayerScore(ctx context.Context, db *pgxpool.Pool,
 	}
 
 	err = tx.QueryRow(ctx, `
-		SELECT result, towers_destroyed, towers_lost
+		SELECT result
 		FROM player_match_stats
 		WHERE match_id = $1 AND player_id = $2
 		FOR UPDATE
-	`, matchID, playerID).Scan(
-		&stats.Result,
-		&stats.TowersDestroyed,
-		&stats.TowersLost,
-	)
+	`, matchID, playerID).Scan(&stats.Result)
 
 	if err != nil {
 		return 0, err

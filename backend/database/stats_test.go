@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"reflect"
 	"testing"
 	"time"
 
@@ -68,7 +69,6 @@ func TestSaveMatchAndPlayerStats(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	
 	matchID, err := SaveMatch(ctx, db, Match{
 		ExternalID:     testID,
 		TournamentName: "Test Tournament",
@@ -150,22 +150,20 @@ func TestSaveMatchAndPlayerStats(t *testing.T) {
 
 	// Save stats, then update them for the same player and match.
 	statsID, err := SavePlayerMatchStats(ctx, db, PlayerMatchStats{
-		MatchID:         matchID,
-		PlayerID:        playerID,
-		Result:          "win",
-		TowersDestroyed: 2,
-		TowersLost:      1,
+		MatchID:  matchID,
+		PlayerID: playerID,
+		Result:   "win",
+		GamesWon: new(2),
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	updatedStatsID, err := SavePlayerMatchStats(ctx, db, PlayerMatchStats{
-		MatchID:         matchID,
-		PlayerID:        playerID,
-		Result:          "win",
-		TowersDestroyed: 3,
-		TowersLost:      0,
+		MatchID:  matchID,
+		PlayerID: playerID,
+		Result:   "win",
+		GamesWon: new(3),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -176,17 +174,16 @@ func TestSaveMatchAndPlayerStats(t *testing.T) {
 
 	// Verify what PostgreSQL actually stored.
 	var result string
-	var towersDestroyed, towersLost int
+	var gamesWon int
 	if err := db.QueryRow(ctx, `
-         SELECT result, towers_destroyed, towers_lost
+         SELECT result, games_won
          FROM player_match_stats
          WHERE match_id = $1 AND player_id = $2
-      `, matchID, playerID).Scan(&result, &towersDestroyed, &towersLost); err != nil {
+      `, matchID, playerID).Scan(&result, &gamesWon); err != nil {
 		t.Fatal(err)
 	}
-	if result != "win" || towersDestroyed != 3 || towersLost != 0 {
-		t.Fatalf("unexpected stored stats: result=%q, destroyed=%d, lost=%d",
-			result, towersDestroyed, towersLost)
+	if result != "win" || gamesWon != 3 {
+		t.Fatalf("unexpected stored stats: result=%q, games won=%d", result, gamesWon)
 	}
 
 	savedStats, err := GetPlayerStats(ctx, db, playerID)
@@ -198,14 +195,13 @@ func TestSaveMatchAndPlayerStats(t *testing.T) {
 	}
 
 	wantStats := PlayerMatchStats{
-		ID:              statsID,
-		MatchID:         matchID,
-		PlayerID:        playerID,
-		Result:          "win",
-		TowersDestroyed: 3,
-		TowersLost:      0,
+		ID:       statsID,
+		MatchID:  matchID,
+		PlayerID: playerID,
+		Result:   "win",
+		GamesWon: new(3),
 	}
-	if savedStats[0] != wantStats {
+	if !reflect.DeepEqual(savedStats[0], wantStats) {
 		t.Fatalf("got stats %+v, want %+v", savedStats[0], wantStats)
 	}
 
@@ -214,10 +210,9 @@ func TestSaveMatchAndPlayerStats(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantTotals := PlayerTotals{
-		PlayerID:        playerID,
-		TotalMatches:    1,
-		Wins:            1,
-		TowersDestroyed: 3,
+		PlayerID:     playerID,
+		TotalMatches: 1,
+		Wins:         1,
 	}
 	if totals != wantTotals {
 		t.Fatalf("got single-match totals %+v, want %+v", totals, wantTotals)
@@ -233,11 +228,10 @@ func TestSaveMatchAndPlayerStats(t *testing.T) {
 	}
 
 	if _, err := SavePlayerMatchStats(ctx, db, PlayerMatchStats{
-		MatchID:         secondMatchID,
-		PlayerID:        playerID,
-		Result:          "loss",
-		TowersDestroyed: 1,
-		TowersLost:      2,
+		MatchID:  secondMatchID,
+		PlayerID: playerID,
+		Result:   "loss",
+		GamesWon: new(1),
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -247,12 +241,10 @@ func TestSaveMatchAndPlayerStats(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantTotals = PlayerTotals{
-		PlayerID:        playerID,
-		TotalMatches:    2,
-		Wins:            1,
-		Losses:          1,
-		TowersDestroyed: 4,
-		TowersLost:      2,
+		PlayerID:     playerID,
+		TotalMatches: 2,
+		Wins:         1,
+		Losses:       1,
 	}
 	if totals != wantTotals {
 		t.Fatalf("got two-match totals %+v, want %+v", totals, wantTotals)

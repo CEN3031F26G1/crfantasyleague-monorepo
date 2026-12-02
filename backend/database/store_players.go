@@ -4,11 +4,9 @@ import (
 	"context"
 	"errors"
 	"strings"
-
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-//represents a professional Clash Royale player
+// represents a professional Clash Royale player
 type Player struct {
 	ID             int64
 	ExternalID     string
@@ -26,7 +24,7 @@ type Player struct {
 // SavePlayer inserts or updates a professional player.
 func SavePlayer(
 	ctx context.Context,
-	db *pgxpool.Pool,
+	db commandExecer,
 	player Player,
 ) error {
 

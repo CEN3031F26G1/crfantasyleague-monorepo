@@ -291,11 +291,9 @@ func (f *teamScoreFixture) captureRosters(matchID int64) {
 
 func teamScoreTestRules() ScoringRules {
 	return ScoringRules{
-		WinPoints:            10,
-		LossPoints:           0,
-		DrawPoints:           3,
-		TowerDestroyedPoints: 2,
-		TowerLostPoints:      -1,
+		WinPoints:  10,
+		LossPoints: -3,
+		DrawPoints: 3,
 	}
 }
 

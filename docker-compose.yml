@@ -14,6 +14,7 @@ services:
       - ./backend/database/db_migrate/initial_tables.sql:/docker-entrypoint-initdb.d/001_initial_tables.sql:ro
       - ./backend/database/db_migrate/player_info.sql:/docker-entrypoint-initdb.d/002_player_info.sql:ro
       - ./backend/database/db_migrate/match_roster.sql:/docker-entrypoint-initdb.d/003_match_roster.sql:ro
+      - ./backend/database/db_migrate/match_results.sql:/docker-entrypoint-initdb.d/004_match_results.sql:ro
 
 
 volumes:

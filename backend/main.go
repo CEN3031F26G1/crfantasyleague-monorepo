@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"crfantasyleague/backend/data"
 	"crfantasyleague/backend/database"
 
 	"github.com/gin-gonic/gin"
@@ -422,6 +423,15 @@ func main() {
 		log.Fatal("Could not connect to PostgreSQL: ", err)
 	}
 	defer db.Close()
+
+	seedContext, cancelSeed := context.WithTimeout(context.Background(), 30*time.Second)
+	seeded, err := data.LoadStartup(seedContext, db)
+	cancelSeed()
+	if err != nil {
+		log.Fatal("Could not seed CRL data: ", err)
+	}
+	log.Printf("Loaded CRL data: %d players, %d series, %d player results", seeded.Players, seeded.Matches, seeded.Results)
+
 	// Bound OAuth exchange requests as well as Discord profile requests.
 	http.DefaultClient.Timeout = 15 * time.Second
 	r := newRouter(appConfig{
