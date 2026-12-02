@@ -214,13 +214,22 @@ export default function LeaguePage() {
                         <p>
                           {league.memberCount} of {league.maxMembers} members
                         </p>
-                        <Link
-                          className="button button-small button-gold"
-                          aria-label={`Build your team in ${league.name}`}
-                          to={`/leagues/${encodeURIComponent(league.id)}/team`}
-                        >
-                          Build your team
-                        </Link>
+                        <div className="league-card-actions">
+                          <Link
+                            className="button button-small button-gold"
+                            aria-label={`Build your team in ${league.name}`}
+                            to={`/leagues/${encodeURIComponent(league.id)}/team`}
+                          >
+                            Build your team
+                          </Link>
+                          <Link
+                            className="button button-small button-outline"
+                            aria-label={`Standings for ${league.name}`}
+                            to={`/leagues/${encodeURIComponent(league.id)}/standings`}
+                          >
+                            Standings
+                          </Link>
+                        </div>
                       </li>
                     ))}
                   </ul>

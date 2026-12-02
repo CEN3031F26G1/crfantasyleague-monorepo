@@ -27,6 +27,7 @@ import {
 import "./arena.css";
 import { useAuth } from "./auth";
 import LeaguePage from "./LeaguePage";
+import LeagueStandingsPage from "./LeagueStandingsPage";
 import LeagueTeamPage from "./LeagueTeamPage";
 import { PlayerCatalogStatus, usePlayerCatalog, type Player, type PlayerCatalog } from "./playerCatalog";
 import {
@@ -106,6 +107,7 @@ function AccountMenu() {
 }
 
 const leagueTeamPath = "/leagues/:leagueId/team";
+const leagueStandingsPath = "/leagues/:leagueId/standings";
 
 function Header({ playerCount }: { playerCount?: number }) {
   const { user } = useAuth();
@@ -115,7 +117,7 @@ function Header({ playerCount }: { playerCount?: number }) {
     pathname === "/players" ||
     pathname === "/leagues" ||
     pathname === "/login" ||
-    Boolean(matchPath(leagueTeamPath, pathname));
+    Boolean(matchPath(leagueTeamPath, pathname) || matchPath(leagueStandingsPath, pathname));
   return (
     <header className={arena ? "site-header arena-header" : "site-header"}>
       <div className="header-inner">
@@ -502,6 +504,7 @@ export default function App() {
   useEffect(() => {
     const title = matchPath(leagueTeamPath, pathname)
       ? "League team"
+      : matchPath(leagueStandingsPath, pathname) ? "League standings"
       : pathname === "/players" ? "Player catalog" : pathname === "/leagues" ? "My leagues" : pathname === "/login" ? "Sign in" : "Your roster. Their moment.";
     document.title = `${title} — Royale Fantasy`;
     if (pathname === "/" && window.location.hash === "#how-it-works") {
@@ -524,6 +527,7 @@ export default function App() {
           <Route path="/team-builder" element={<Navigate to="/leagues" replace />} />
           <Route path="/leagues" element={<LeaguePage />} />
           <Route path={leagueTeamPath} element={<LeagueTeamPage catalog={catalog} />} />
+          <Route path={leagueStandingsPath} element={<LeagueStandingsPage />} />
           <Route path="/login" element={<Login />} />
           <Route path="*" element={<NotFound />} />
         </Routes>
