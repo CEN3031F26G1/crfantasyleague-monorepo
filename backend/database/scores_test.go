@@ -13,11 +13,9 @@ import (
 
 func pbi12TestRules() ScoringRules {
 	return ScoringRules{
-		WinPoints:            10,
-		LossPoints:           0,
-		DrawPoints:           3,
-		TowerDestroyedPoints: 2,
-		TowerLostPoints:      -1,
+		WinPoints:  10,
+		LossPoints: -3,
+		DrawPoints: 3,
 	}
 }
 
@@ -25,27 +23,18 @@ func TestCalculateFantasyPoints(t *testing.T) {
 	rules := pbi12TestRules()
 
 	tests := []struct {
-		name      string
-		result    string
-		destroyed int
-		lost      int
-		expected  float64
+		name     string
+		result   string
+		expected float64
 	}{
-		{"match win", "win", 3, 1, 15},
-		{"match loss", "loss", 1, 3, -1},
-		{"match draw", "draw", 2, 2, 5},
-		{"perfect win", "win", 3, 0, 16},
-		{"zero towers", "draw", 0, 0, 3},
-		{"zero points", "loss", 0, 0, 0},
+		{"series win", "win", 10},
+		{"series loss", "loss", -3},
+		{"series draw", "draw", 3},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			stats := PlayerMatchStats{
-				Result:          tt.result,
-				TowersDestroyed: tt.destroyed,
-				TowersLost:      tt.lost,
-			}
+			stats := PlayerMatchStats{Result: tt.result}
 
 			points, err := CalculateFantasyPoints(stats, rules)
 
@@ -67,11 +56,9 @@ func TestCalculateFantasyPoints(t *testing.T) {
 
 func TestFantasyPointRounding(t *testing.T) {
 	rules := ScoringRules{
-		WinPoints:            10.125,
-		LossPoints:           -0.125,
-		DrawPoints:           3.25,
-		TowerDestroyedPoints: 1.5,
-		TowerLostPoints:      -0.75,
+		WinPoints:  10.125,
+		LossPoints: -0.125,
+		DrawPoints: 3.25,
 	}
 
 	tests := []struct {
@@ -79,29 +66,9 @@ func TestFantasyPointRounding(t *testing.T) {
 		stats    PlayerMatchStats
 		expected float64
 	}{
-		{
-			name: "fractional points",
-			stats: PlayerMatchStats{
-				Result:          "draw",
-				TowersDestroyed: 2,
-				TowersLost:      1,
-			},
-			expected: 5.50,
-		},
-		{
-			name: "positive rounding",
-			stats: PlayerMatchStats{
-				Result: "win",
-			},
-			expected: 10.13,
-		},
-		{
-			name: "negative rounding",
-			stats: PlayerMatchStats{
-				Result: "loss",
-			},
-			expected: -0.13,
-		},
+		{"fractional points", PlayerMatchStats{Result: "draw"}, 3.25},
+		{"positive rounding", PlayerMatchStats{Result: "win"}, 10.13},
+		{"negative rounding", PlayerMatchStats{Result: "loss"}, -0.13},
 	}
 
 	for _, tt := range tests {
@@ -143,20 +110,6 @@ func TestCalculateFantasyPointsRejectsInvalidInput(t *testing.T) {
 				Result: "",
 			},
 		},
-		{
-			name: "negative towers destroyed",
-			stats: PlayerMatchStats{
-				Result:          "win",
-				TowersDestroyed: -1,
-			},
-		},
-		{
-			name: "negative towers lost",
-			stats: PlayerMatchStats{
-				Result:     "loss",
-				TowersLost: -1,
-			},
-		},
 	}
 
 	for _, tt := range tests {
@@ -185,9 +138,7 @@ func TestFantasyPointsRejectNonFiniteValues(t *testing.T) {
 			rules := pbi12TestRules()
 			rules.WinPoints = tt.value
 
-			stats := PlayerMatchStats{
-				Result: "win",
-			}
+			stats := PlayerMatchStats{Result: "win"}
 
 			_, err := CalculateFantasyPoints(stats, rules)
 
@@ -302,7 +253,6 @@ func TestPlayerFantasyScoreStorage(t *testing.T) {
 	}()
 
 	rules := pbi12TestRules()
-	rules.DrawPoints = 3.125
 
 	playerIDs := make([]int64, 2)
 
@@ -438,11 +388,9 @@ func TestPlayerFantasyScoreStorage(t *testing.T) {
 	t.Log("Missing match statistics correctly rejected!")
 
 	stats := PlayerMatchStats{
-		MatchID:         matchID,
-		PlayerID:        playerID,
-		Result:          "win",
-		TowersDestroyed: 3,
-		TowersLost:      1,
+		MatchID:  matchID,
+		PlayerID: playerID,
+		Result:   "win",
 	}
 
 	_, err = SavePlayerMatchStats(ctx, db, stats)
@@ -459,13 +407,13 @@ func TestPlayerFantasyScoreStorage(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	checkPoints(points, 15)
-	checkStoredScore(matchID, playerID, 15)
+	checkPoints(points, 10)
+	checkStoredScore(matchID, playerID, 10)
 	checkScoreCount(matchID, playerID, 1)
 
 	t.Log("Fantasy points successfully calculated and saved!")
 
-	stats.TowersLost = 0
+	stats.Result = "draw"
 
 	_, err = SavePlayerMatchStats(ctx, db, stats)
 
@@ -481,8 +429,8 @@ func TestPlayerFantasyScoreStorage(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	checkPoints(points, 16)
-	checkStoredScore(matchID, playerID, 16)
+	checkPoints(points, 3)
+	checkStoredScore(matchID, playerID, 3)
 
 	t.Log("Fantasy points successfully recalculated!")
 
@@ -491,7 +439,7 @@ func TestPlayerFantasyScoreStorage(t *testing.T) {
 	t.Log("Duplicate fantasy scores correctly prevented!")
 
 	invalidRules := rules
-	invalidRules.WinPoints = 100000000
+	invalidRules.DrawPoints = 100000000
 
 	_, err = CalculateAndSavePlayerScore(
 		ctx, db, matchID, playerID, invalidRules,
@@ -501,7 +449,7 @@ func TestPlayerFantasyScoreStorage(t *testing.T) {
 		t.Fatal("expected out-of-range fantasy points to be rejected")
 	}
 
-	checkStoredScore(matchID, playerID, 16)
+	checkStoredScore(matchID, playerID, 3)
 	checkScoreCount(matchID, playerID, 1)
 
 	t.Log("Out-of-range score rejected and existing score preserved!")
@@ -517,11 +465,9 @@ func TestPlayerFantasyScoreStorage(t *testing.T) {
 	}
 
 	secondStats := PlayerMatchStats{
-		MatchID:         secondMatchID,
-		PlayerID:        playerID,
-		Result:          "draw",
-		TowersDestroyed: 2,
-		TowersLost:      2,
+		MatchID:  secondMatchID,
+		PlayerID: playerID,
+		Result:   "draw",
 	}
 
 	_, err = SavePlayerMatchStats(ctx, db, secondStats)
@@ -574,8 +520,10 @@ func TestPlayerFantasyScoreStorage(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	fractionalRules := rules
+	fractionalRules.DrawPoints = 5.125
 	points, err = CalculateAndSavePlayerScore(
-		ctx, db, secondMatchID, playerID, rules,
+		ctx, db, secondMatchID, playerID, fractionalRules,
 	)
 
 	if err != nil {
@@ -589,11 +537,9 @@ func TestPlayerFantasyScoreStorage(t *testing.T) {
 	t.Log("Fractional fantasy points successfully stored!")
 
 	otherStats := PlayerMatchStats{
-		MatchID:         matchID,
-		PlayerID:        otherPlayerID,
-		Result:          "loss",
-		TowersDestroyed: 0,
-		TowersLost:      3,
+		MatchID:  matchID,
+		PlayerID: otherPlayerID,
+		Result:   "loss",
 	}
 
 	_, err = SavePlayerMatchStats(ctx, db, otherStats)
@@ -632,7 +578,7 @@ func TestPlayerFantasyScoreStorage(t *testing.T) {
 	}
 
 	expectedScores := map[int64]float64{
-		matchID:       16,
+		matchID:       3,
 		secondMatchID: 5.13,
 	}
 
@@ -666,7 +612,7 @@ func TestPlayerFantasyScoreStorage(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	checkPoints(total, 21.13)
+	checkPoints(total, 8.13)
 
 	t.Log("Accumulated fantasy points correctly calculated!")
 

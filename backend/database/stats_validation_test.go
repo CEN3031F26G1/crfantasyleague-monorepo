@@ -36,8 +36,7 @@ func TestSavePlayerMatchStatsRejectsInvalidInput(t *testing.T) {
 		{"missing match ID", func(s *PlayerMatchStats) { s.MatchID = 0 }},
 		{"negative player ID", func(s *PlayerMatchStats) { s.PlayerID = -1 }},
 		{"invalid result", func(s *PlayerMatchStats) { s.Result = "unknown" }},
-		{"negative towers destroyed", func(s *PlayerMatchStats) { s.TowersDestroyed = -1 }},
-		{"negative towers lost", func(s *PlayerMatchStats) { s.TowersLost = -1 }},
+		{"negative games won", func(s *PlayerMatchStats) { s.GamesWon = new(-1) }},
 	}
 
 	for _, tc := range cases {

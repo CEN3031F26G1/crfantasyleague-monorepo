@@ -1,4 +1,4 @@
-type Standing = {
+export type Standing = {
   teamId: string;
   teamName: string;
   position: number | null;

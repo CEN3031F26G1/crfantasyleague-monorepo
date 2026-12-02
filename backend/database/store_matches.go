@@ -5,19 +5,19 @@ import (
 	"errors"
 	"strings"
 	"time"
-
-	"github.com/jackc/pgx/v5/pgxpool"
 )
-//one match
+
+// one match
 type Match struct {
-	ID 	  int64
-	ExternalID string
+	ID             int64
+	ExternalID     string
 	TournamentName string
-	MatchDate *time.Time
-	Status string
+	MatchDate      *time.Time
+	Status         string
 }
-//inserts match
-func SaveMatch(ctx context.Context, db *pgxpool.Pool, match Match) (int64, error) {
+
+// inserts match
+func SaveMatch(ctx context.Context, db rowQueryer, match Match) (int64, error) {
 	if strings.TrimSpace(match.ExternalID) == "" || strings.TrimSpace(match.TournamentName) == "" {
 		return 0, errors.New("match ID and tournament name cannot be empty")
 	}

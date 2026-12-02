@@ -21,7 +21,6 @@ Requirements: Node.js **22.12+** (or a current supported version), npm, Go as sp
    # Copy .env.example to .env if needed; set the Discord secret and DATABASE_URL.
    # Keep your existing .env and private.pem. Generate an RSA private key if absent:
    # openssl genrsa -out private.pem 2048
-   go run ./cmd/import_players data/players.json
    go run .
    ```
 
@@ -61,7 +60,7 @@ The frontend checks the session on load, window focus, and once per minute, and 
 - `/login`: Discord sign-in and friendly OAuth cancellation/failure handling.
 - Other routes: a small 404 page.
 
-The Team Builder uses authenticated `GET` and `PUT /api/leagues/:id/roster`. The API uses catalog player IDs (for example, `pedro`), verifies league membership, and stores one roster per account per league. Old browser-only rosters are left untouched and are not imported. Automatic scoring and standings are not wired into the app.
+The Team Builder uses authenticated `GET` and `PUT /api/leagues/:id/roster`. The API uses catalog player IDs (for example, `pedro`), verifies league membership, and stores one roster per account per league. Old browser-only rosters are left untouched and are not imported. The standings page displays a World Finals replay using the current rosters. Live team scoring from historical roster snapshots is not automated.
 
 A private league is hidden from public discovery. Its owner can copy the case-sensitive invite code from My Leagues. An authenticated player can submit it to `POST /api/leagues/join-by-invite`; the server enforces the league’s member limit. No frontend environment flags are needed.
 
@@ -71,13 +70,22 @@ The catalog is a curated **October 30, 2026** snapshot, not a live API feed. All
 
 Nine players have locally served profile images from linked public player channels/accounts. Some players use artwork or logos as their profile image rather than a headshot. Seven players use explicit monogram fallbacks because a verified image could not be retrieved. No stock people or invented player portraits are used. Sources and image credits are also accessible inside each player dialog. Image rights remain with the original creators; verify usage permissions before a public/commercial launch.
 
-Edit `backend/data/players.json` to update the canonical catalog. With PostgreSQL running and `backend/.env` configured, run this from `backend/`:
+Edit `backend/data/players.json` to update the canonical catalog. The Go server imports the bundled catalog and World Finals results at startup, before serving requests. The import adds and updates rows by stable ID; it does not delete rows missing from the files. Both the public catalog and Team Builder fetch `GET /api/players`, which reads the same PostgreSQL table the roster API uses.
+
+For manual imports without restarting the server, run these from `backend/` with PostgreSQL running and `backend/.env` configured:
 
 ```sh
 go run ./cmd/import_players data/players.json
+go run ./cmd/import_results data/crl-2026-world-finals.json
 ```
 
-The importer adds and updates players by catalog ID; it does not delete rows missing from the file. Both the public catalog and Team Builder fetch `GET /api/players`, which reads the same PostgreSQL table the roster API uses. No server restart is needed after an import.
+The [World Finals results seed](../backend/data/crl-2026-world-finals.json) uses [DeckBeacon's published bracket and game-deck recap](https://www.deckbeacon.app/events/crl-2026-world-finals-decks). It covers November 6–8, 2026, and treats a **bracket series**, not an individual game, as a match. PostgreSQL stores the series result and games won for each player. Tower stats aren’t part of the app’s schema or scoring rules. On older databases, the non-destructive startup migration leaves any legacy tower columns and values intact and disables their zero defaults. Public player profiles show these series results and games won through `GET /api/players/:id/stats`. The server does not calculate fantasy points automatically; score the results once to display points in the profiles and standings.
+
+### World Finals scoring demo
+
+1. Start the Go server to import the results. In My Leagues, join the same league from two accounts and save two different rosters.
+2. In a second terminal, run `go run ./cmd/score_world_finals` from `backend/` with the same `DATABASE_URL`. The **demo** defaults are 10 points per series win, 0 per loss, and 3 per draw; override with `-win`, `-loss`, and `-draw` if needed.
+3. Open a player profile from **Players** to see their results and individual fantasy points. Then open **Standings** for the league to see their points summed across your current roster. Changing a roster changes the replay; it does not change any historical roster snapshot or team-score record.
 
 Put approved images in `frontend/public/players/` and update the verification date in `frontend/src/components.tsx` and source documentation. Keep `image` and `imageSource` null when no verified image is available.
 

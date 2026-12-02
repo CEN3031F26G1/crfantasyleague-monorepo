@@ -142,7 +142,7 @@ func TestHistoricalRosterProtection(t *testing.T) {
 
 	savePlayerScores(matchOneID)
 
-	f.checkTeamScore(matchOneID, teamID, 14)
+	f.checkTeamScore(matchOneID, teamID, 7)
 
 	t.Log("Original historical team score correctly calculated!")
 
@@ -179,7 +179,7 @@ func TestHistoricalRosterProtection(t *testing.T) {
 
 	t.Log("Roster trade correctly preserves historical players!")
 
-	f.checkTeamScore(matchOneID, teamID, 14)
+	f.checkTeamScore(matchOneID, teamID, 7)
 
 	t.Log("Historical score remains unchanged after trade!")
 
@@ -241,28 +241,26 @@ func TestHistoricalRosterProtection(t *testing.T) {
 
 	f.scoreAllTeams(matchOneID)
 
-	f.checkTotal(teamID, 14)
+	f.checkTotal(teamID, 7)
 	f.checkHistory(lateTeamID, nil, nil)
 
 	t.Log("Batch scoring correctly excludes late teams!")
 
 	correctedStats := PlayerMatchStats{
-		MatchID:         matchOneID,
-		PlayerID:        playerIDs[0],
-		Result:          "win",
-		TowersDestroyed: 3,
-		TowersLost:      0,
+		MatchID:  matchOneID,
+		PlayerID: playerIDs[0],
+		Result:   "draw",
 	}
 
 	f.saveStats(correctedStats)
 
 	f.scorePlayer(matchOneID, playerIDs[0])
 
-	f.checkTeamScore(matchOneID, teamID, 15)
+	f.checkTeamScore(matchOneID, teamID, 0)
 
 	f.scoreAllTeams(matchOneID)
 
-	f.checkTotal(teamID, 15)
+	f.checkTotal(teamID, 0)
 
 	t.Log("Corrected statistics use the original eligible roster!")
 
@@ -291,17 +289,17 @@ func TestHistoricalRosterProtection(t *testing.T) {
 	f.checkHistory(
 		teamID,
 		[]int64{matchOneID, matchTwoID},
-		[]float64{15, 31},
+		[]float64{0, 20},
 	)
 
-	f.checkTotal(teamID, 46)
+	f.checkTotal(teamID, 20)
 
 	t.Log("Subsequent match correctly uses updated roster!")
 
 	f.checkHistory(
 		lateTeamID,
 		[]int64{matchTwoID},
-		[]float64{14},
+		[]float64{7},
 	)
 
 	t.Log("Late team correctly earns points in subsequent matches!")
@@ -351,7 +349,7 @@ func TestHistoricalRosterProtection(t *testing.T) {
 		WHERE match_id = $1
 	`, matchThreeID)
 
-	f.checkTotal(teamID, 46)
+	f.checkTotal(teamID, 20)
 
 	t.Log("Rejected operations correctly preserve existing scores!")
 
