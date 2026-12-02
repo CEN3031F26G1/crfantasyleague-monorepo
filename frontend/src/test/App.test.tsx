@@ -51,6 +51,7 @@ function mount(
       leagues.unshift(joinedLeague);
       return Response.json(joinedLeague);
     }
+    if (/^\/api\/leagues\/\d+\/world-finals-replay$/.test(url)) return Response.json([]);
     const rosterMatch = url.match(/^\/api\/leagues\/(\d+)\/roster$/);
     if (rosterMatch) {
       if (!signedIn) return new Response(null, { status: 401 });
@@ -458,12 +459,26 @@ describe("league standings", () => {
 
     await user.click(await screen.findByRole("link", { name: "Standings for Friendly Battles" }));
     expect(await screen.findByRole("heading", { name: "Friendly Battles standings" })).toBeVisible();
-    const table = screen.getByRole("table", { name: "Friendly Battles standings" });
+    const table = await screen.findByRole("table", { name: "Friendly Battles standings" });
     expect(within(table).getByRole("columnheader", { name: "Points" })).toBeVisible();
     expect(within(table).getByText("No scores yet.")).toBeVisible();
     expect(within(table).getAllByRole("row")).toHaveLength(2);
     await user.click(screen.getByRole("link", { name: "Back to leagues" }));
     expect(await screen.findByRole("heading", { name: "My leagues" })).toBeVisible();
+  });
+
+  it("shows saved-roster replay points from the backend", async () => {
+    const { fetchMock } = mount("/leagues/1/standings", true, [
+      { id: "1", name: "Crown Club", maxMembers: 8, memberCount: 2 },
+    ]);
+    const fetchOther = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (input, init) => String(input) === "/api/leagues/1/world-finals-replay"
+      ? Response.json([{ teamId: "11", teamName: "Crown Club — Arena Fan", position: 1, points: 90, isYourTeam: true }])
+      : fetchOther(input, init));
+
+    const table = await screen.findByRole("table", { name: "Crown Club standings" });
+    expect(within(table).getByRole("row", { name: /1.*Arena Fan.*Your team.*90/ })).toBeVisible();
+    expect(screen.getByText(/Points use current saved rosters/)).toBeVisible();
   });
 
   it("redirects signed-out visitors to sign in", async () => {

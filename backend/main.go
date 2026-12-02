@@ -357,6 +357,7 @@ func newRouter(config appConfig, key *rsa.PrivateKey) *gin.Engine {
 		respondLeagueJoin(c, league, err, "Invalid invite code.")
 	})
 	registerLeagueRosterRoutes(api, config.Rosters, frontend)
+	registerWorldFinalsReplay(api, config.DB)
 	return r
 }
 

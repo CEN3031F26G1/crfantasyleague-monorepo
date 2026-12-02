@@ -5,6 +5,7 @@ import (
 	"errors"
 	"math"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -29,9 +30,20 @@ func CalculateAndSavePlayerScore(ctx context.Context, db *pgxpool.Pool,
 
 	defer tx.Rollback(ctx)
 
+	points, err := calculateAndSavePlayerScore(ctx, tx, matchID, playerID, rules)
+	if err != nil {
+		return 0, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return 0, err
+	}
+	return points, nil
+}
+
+func calculateAndSavePlayerScore(ctx context.Context, tx pgx.Tx, matchID, playerID int64, rules ScoringRules) (float64, error) {
 	var status string
 
-	err = tx.QueryRow(ctx, `
+	err := tx.QueryRow(ctx, `
 		SELECT status
 		FROM matches
 		WHERE id = $1
@@ -96,10 +108,6 @@ func CalculateAndSavePlayerScore(ctx context.Context, db *pgxpool.Pool,
 	)
 
 	if err != nil {
-		return 0, err
-	}
-
-	if err := tx.Commit(ctx); err != nil {
 		return 0, err
 	}
 
