@@ -3,10 +3,8 @@ import * as Dialog from "@radix-ui/react-dialog";
 import * as Select from "@radix-ui/react-select";
 import { Check, ChevronDown, Crown, ExternalLink, X } from "lucide-react";
 import type { ReactNode } from "react";
-import roster from "./data/players.json";
+import type { Player } from "./playerCatalog";
 
-export type Player = (typeof roster)[number];
-export const players = roster;
 export const rosterSource =
   "https://liquipedia.net/clashroyale/Clash_Royale_League/2026/World_Finals";
 export const verifiedDate = "October 30, 2026";
@@ -78,6 +76,7 @@ export function PlayerPortrait({
 }
 
 export function Flag({ player }: { player: Player }) {
+  if (!player.countryCode) return null;
   return (
     <img
       className="flag"
@@ -148,7 +147,7 @@ export function PlayerDialog({
             </strong>
           </div>
           <div className="dialog-sources">
-            <ExternalAnchor href={player.source}>Player source</ExternalAnchor>
+            {player.source && <ExternalAnchor href={player.source}>Player source</ExternalAnchor>}
             {player.imageSource && (
               <ExternalAnchor href={player.imageSource}>
                 Photo source
