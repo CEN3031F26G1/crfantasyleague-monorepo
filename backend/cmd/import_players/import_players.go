@@ -42,7 +42,7 @@ func main() {
 
 	// Get the path to the players
 	if len(os.Args) != 2 {
-		log.Fatal("Usage: go run ./cmd/importplayers <players.json>")
+		log.Fatal("Usage: go run ./cmd/import_players data/players.json")
 	}
 
 
