@@ -29,6 +29,7 @@ import { useAuth } from "./auth";
 import LeaguePage from "./LeaguePage";
 import LeagueStandingsPage from "./LeagueStandingsPage";
 import LeagueTeamPage from "./LeagueTeamPage";
+import { PlayerCatalogStatus, usePlayerCatalog, type Player, type PlayerCatalog } from "./playerCatalog";
 import {
   DiscordIcon,
   ExternalAnchor,
@@ -38,10 +39,8 @@ import {
   Logo,
   PlayerDialog,
   PlayerPortrait,
-  players,
   rosterSource,
   verifiedDate,
-  type Player,
 } from "./components";
 
 function AccountMenu() {
@@ -110,7 +109,7 @@ function AccountMenu() {
 const leagueTeamPath = "/leagues/:leagueId/team";
 const leagueStandingsPath = "/leagues/:leagueId/standings";
 
-function Header() {
+function Header({ playerCount }: { playerCount?: number }) {
   const { user } = useAuth();
   const { pathname } = useLocation();
   const arena =
@@ -141,7 +140,7 @@ function Header() {
               isActive ? "nav-link active" : "nav-link"
             }
           >
-            Players<span className="nav-count">16</span>
+            Players{playerCount !== undefined && <span className="nav-count">{playerCount}</span>}
           </NavLink>
           {user && (
             <NavLink
@@ -222,7 +221,7 @@ function Home() {
             </div>
           </div>
           <dl className="finals-facts">
-            <div><dt>Finalists</dt><dd>{players.length}</dd></div>
+            <div><dt>Finalists</dt><dd>16</dd></div>
             <div><dt>Dates</dt><dd>6–8 Nov</dd></div>
             <div><dt>Host city</dt><dd>Shanghai</dd></div>
           </dl>
@@ -315,7 +314,23 @@ function PlayerCard({ player }: { player: Player }) {
   );
 }
 
-function Catalog() {
+function Catalog({ catalog }: { catalog: PlayerCatalog }) {
+  return (
+    <div className="catalog-page">
+      <header className="catalog-banner">
+        <div className="container">
+          <h1>Meet the <span>finalists.</span></h1>
+          <p>Explore the players and discover how they earned their place in the arena.</p>
+        </div>
+      </header>
+      <div className="container catalog-field">
+        {catalog.players ? <CatalogResults players={catalog.players} /> : <PlayerCatalogStatus {...catalog} />}
+      </div>
+    </div>
+  );
+}
+
+function CatalogResults({ players }: { players: Player[] }) {
   const [params, setParams] = useSearchParams();
   const query = params.get("q") || "";
   const rawRoute = params.get("route") || "all";
@@ -341,14 +356,7 @@ function Catalog() {
     );
   }
   return (
-    <div className="catalog-page">
-      <header className="catalog-banner">
-        <div className="container">
-          <h1>Meet the <span>finalists.</span></h1>
-          <p>Explore the players and discover how they earned their place in the arena.</p>
-        </div>
-      </header>
-      <div className="container catalog-field">
+    <div>
         <div className="catalog-toolbar">
           <div className="search-field">
             <Search size={18} aria-hidden="true" />
@@ -377,7 +385,7 @@ function Catalog() {
         </div>
         <div className="catalog-results-line">
           <span role="status">
-            Showing <strong>{filtered.length}</strong> of 16 players
+            Showing <strong>{filtered.length}</strong> of {players.length} players
           </span>
         </div>
         {filtered.length ? (
@@ -409,7 +417,6 @@ function Catalog() {
             </p>
           </div>
         </aside>
-      </div>
     </div>
   );
 }
@@ -493,6 +500,7 @@ function NotFound() {
 
 export default function App() {
   const { pathname } = useLocation();
+  const catalog = usePlayerCatalog();
   useEffect(() => {
     const title = matchPath(leagueTeamPath, pathname)
       ? "League team"
@@ -510,15 +518,15 @@ export default function App() {
       <a className="skip-link" href="#main">
         Skip to content
       </a>
-      <Header />
+      <Header playerCount={catalog.players?.length} />
       {pathname !== "/login" && <SessionNotice />}
       <main id="main">
         <Routes>
           <Route path="/" element={<Home />} />
-          <Route path="/players" element={<Catalog />} />
+          <Route path="/players" element={<Catalog catalog={catalog} />} />
           <Route path="/team-builder" element={<Navigate to="/leagues" replace />} />
           <Route path="/leagues" element={<LeaguePage />} />
-          <Route path={leagueTeamPath} element={<LeagueTeamPage />} />
+          <Route path={leagueTeamPath} element={<LeagueTeamPage catalog={catalog} />} />
           <Route path={leagueStandingsPath} element={<LeagueStandingsPage />} />
           <Route path="/login" element={<Login />} />
           <Route path="*" element={<NotFound />} />
