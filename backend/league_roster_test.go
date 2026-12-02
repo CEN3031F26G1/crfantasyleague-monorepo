@@ -61,7 +61,7 @@ func TestLeagueRosterRoundTrip(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	league, err := database.NewLeagueStore(db).CreateLeague(ctx, prefix, 3, owner)
+	league, err := database.NewLeagueStore(db).CreateLeague(ctx, prefix, 3, owner, false)
 	if err != nil {
 		t.Fatal(err)
 	}
