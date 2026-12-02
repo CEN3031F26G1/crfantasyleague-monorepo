@@ -5,7 +5,6 @@ import { fetchJoinedLeagues, type League } from "./leagues";
 import LeagueInviteForm from "./LeagueInviteForm";
 
 export default function LeaguePage() {
-  const privateCreationAvailable = import.meta.env.VITE_PRIVATE_LEAGUE_CREATE_ENABLED === "true";
   const { user, loading: authLoading } = useAuth();
   const [leagues, setLeagues] = useState<League[]>([]);
   const [publicLeagues, setPublicLeagues] = useState<League[]>([]);
@@ -74,7 +73,7 @@ export default function LeaguePage() {
     event.preventDefault();
     const trimmedName = name.trim();
     const memberLimit = Number(maxMembers);
-    const createAsPrivate = privateCreationAvailable && privateLeague;
+    const createAsPrivate = privateLeague;
     if (
       !trimmedName ||
       !Number.isSafeInteger(memberLimit) ||
@@ -227,7 +226,7 @@ export default function LeaguePage() {
                     className="league-private-toggle"
                     type="checkbox"
                     checked={privateLeague}
-                    disabled={!privateCreationAvailable || submitting}
+                    disabled={submitting}
                     onChange={(event) => setPrivateLeague(event.target.checked)}
                   />
                   Private league

@@ -2,8 +2,6 @@ import { useState, type FormEvent } from "react";
 import type { League } from "./leagues";
 
 export default function LeagueInviteForm({ onJoined }: { onJoined: (league: League) => void }) {
-  const endpoint = import.meta.env.VITE_LEAGUE_INVITE_PATH;
-  const available = typeof endpoint === "string" && endpoint.startsWith("/api/");
   const [inviteCode, setInviteCode] = useState("");
   const [joining, setJoining] = useState(false);
   const [feedback, setFeedback] = useState<{ type: "error" | "success"; message: string } | null>(null);
@@ -11,12 +9,12 @@ export default function LeagueInviteForm({ onJoined }: { onJoined: (league: Leag
   async function joinByInvite(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const code = inviteCode.trim();
-    if (!available || !code || joining) return;
+    if (!code || joining) return;
 
     setJoining(true);
     setFeedback(null);
     try {
-      const response = await fetch(endpoint, {
+      const response = await fetch("/api/leagues/join-by-invite", {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
@@ -63,17 +61,14 @@ export default function LeagueInviteForm({ onJoined }: { onJoined: (league: Leag
           autoCapitalize="none"
           spellCheck={false}
           disabled={joining}
-          aria-describedby={available ? undefined : "league-invite-status"}
+          maxLength={128}
         />
-        {!available && (
-          <p id="league-invite-status" className="league-message">Joining by invite code is not available yet.</p>
-        )}
         {feedback && (
           <p className={`league-feedback ${feedback.type}`} role={feedback.type === "error" ? "alert" : "status"}>
             {feedback.message}
           </p>
         )}
-        <button className="button button-gold" type="submit" disabled={!available || !inviteCode.trim() || joining}>
+        <button className="button button-gold" type="submit" disabled={!inviteCode.trim() || joining}>
           {joining ? "Joining…" : "Join"}
         </button>
       </form>

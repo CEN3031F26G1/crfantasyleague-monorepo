@@ -2,6 +2,7 @@ package database
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"strconv"
@@ -22,13 +23,16 @@ type League struct {
 	Name        string `json:"name"`
 	MaxMembers  int32  `json:"maxMembers"`
 	MemberCount int64  `json:"memberCount"`
+	IsPrivate   bool   `json:"isPrivate,omitempty"`
+	InviteCode  string `json:"inviteCode,omitempty"`
 }
 
 type LeagueStore interface {
-	CreateLeague(ctx context.Context, name string, maxMembers int32, ownerID string) (League, error)
+	CreateLeague(ctx context.Context, name string, maxMembers int32, ownerID string, isPrivate bool) (League, error)
 	ListLeagues(ctx context.Context, userID string) ([]League, error)
 	ListPublicLeagues(ctx context.Context, userID string) ([]League, error)
 	JoinPublicLeague(ctx context.Context, leagueID int64, userID string) (League, error)
+	JoinLeagueByInvite(ctx context.Context, inviteCode, userID string) (League, error)
 }
 
 type postgresLeagueStore struct {
@@ -44,7 +48,12 @@ func (store postgresLeagueStore) CreateLeague(
 	name string,
 	maxMembers int32,
 	ownerID string,
+	isPrivate bool,
 ) (League, error) {
+	var inviteCode string
+	if isPrivate {
+		inviteCode = rand.Text()
+	}
 	// Commit the league and its creator membership together.
 	tx, err := store.db.Begin(ctx)
 	if err != nil {
@@ -55,12 +64,14 @@ func (store postgresLeagueStore) CreateLeague(
 	var id int64
 	err = tx.QueryRow(
 		ctx,
-		`INSERT INTO leagues (name, owner_id, max_members)
-		 VALUES ($1, $2, $3)
+		`INSERT INTO leagues (name, owner_id, max_members, is_private, invite_code)
+		 VALUES ($1, $2, $3, $4, NULLIF($5, ''))
 		 RETURNING id`,
 		name,
 		ownerID,
 		maxMembers,
+		isPrivate,
+		inviteCode,
 	).Scan(&id)
 	if err != nil {
 		return League{}, fmt.Errorf("insert league: %w", err)
@@ -81,6 +92,7 @@ func (store postgresLeagueStore) CreateLeague(
 
 	return League{
 		ID: strconv.FormatInt(id, 10), Name: name, MaxMembers: maxMembers, MemberCount: 1,
+		IsPrivate: isPrivate, InviteCode: inviteCode,
 	}, nil
 }
 
@@ -90,7 +102,8 @@ func (store postgresLeagueStore) ListLeagues(
 ) ([]League, error) {
 	rows, err := store.db.Query(
 		ctx,
-		`SELECT l.id, l.name, l.max_members, COUNT(members.user_id)
+		`SELECT l.id, l.name, l.max_members, COUNT(members.user_id), l.is_private,
+		        COALESCE(CASE WHEN l.is_private AND l.owner_id = $1 THEN l.invite_code END, '')
 		 FROM league_members AS mine
 		 JOIN leagues AS l ON l.id = mine.league_id
 		 JOIN league_members AS members ON members.league_id = l.id
@@ -108,7 +121,9 @@ func (store postgresLeagueStore) ListLeagues(
 	for rows.Next() {
 		var id int64
 		var league League
-		if err := rows.Scan(&id, &league.Name, &league.MaxMembers, &league.MemberCount); err != nil {
+		if err := rows.Scan(
+			&id, &league.Name, &league.MaxMembers, &league.MemberCount, &league.IsPrivate, &league.InviteCode,
+		); err != nil {
 			return nil, fmt.Errorf("scan user league: %w", err)
 		}
 		league.ID = strconv.FormatInt(id, 10)
@@ -160,35 +175,45 @@ func (store postgresLeagueStore) ListPublicLeagues(
 	return leagues, nil
 }
 
-func (store postgresLeagueStore) JoinPublicLeague(
-	ctx context.Context,
-	leagueID int64,
-	userID string,
-) (League, error) {
+func (store postgresLeagueStore) JoinPublicLeague(ctx context.Context, leagueID int64, userID string) (League, error) {
+	return store.joinLeague(ctx, userID, leagueID, "")
+}
+
+func (store postgresLeagueStore) JoinLeagueByInvite(ctx context.Context, inviteCode, userID string) (League, error) {
+	if inviteCode == "" {
+		return League{}, ErrLeagueNotFound
+	}
+	return store.joinLeague(ctx, userID, 0, inviteCode)
+}
+
+func (store postgresLeagueStore) joinLeague(ctx context.Context, userID string, leagueID int64, inviteCode string) (League, error) {
 	tx, err := store.db.Begin(ctx)
 	if err != nil {
-		return League{}, fmt.Errorf("begin public league join: %w", err)
+		return League{}, fmt.Errorf("begin league join: %w", err)
 	}
 	defer tx.Rollback(ctx)
 
+	// Both join paths lock the league before counting memberships.
+	byInvite := inviteCode != ""
+	var row pgx.Row
+	if byInvite {
+		row = tx.QueryRow(ctx, `SELECT id, name, max_members, is_private
+			FROM leagues WHERE is_private AND invite_code = $1 FOR UPDATE`, inviteCode)
+	} else {
+		row = tx.QueryRow(ctx, `SELECT id, name, max_members, is_private
+			FROM leagues WHERE id = $1 FOR UPDATE`, leagueID)
+	}
+
 	var league League
 	var id int64
-	var isPrivate bool
-	err = tx.QueryRow(
-		ctx,
-		`SELECT id, name, max_members, is_private
-		 FROM leagues
-		 WHERE id = $1
-		 FOR UPDATE`,
-		leagueID,
-	).Scan(&id, &league.Name, &league.MaxMembers, &isPrivate)
+	err = row.Scan(&id, &league.Name, &league.MaxMembers, &league.IsPrivate)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return League{}, ErrLeagueNotFound
 	}
 	if err != nil {
 		return League{}, fmt.Errorf("lock league for join: %w", err)
 	}
-	if isPrivate {
+	if league.IsPrivate && !byInvite {
 		return League{}, ErrPrivateLeague
 	}
 
@@ -228,7 +253,7 @@ func (store postgresLeagueStore) JoinPublicLeague(
 		return League{}, fmt.Errorf("insert league membership: %w", err)
 	}
 	if err := tx.Commit(ctx); err != nil {
-		return League{}, fmt.Errorf("commit public league join: %w", err)
+		return League{}, fmt.Errorf("commit league join: %w", err)
 	}
 
 	league.ID = strconv.FormatInt(id, 10)
