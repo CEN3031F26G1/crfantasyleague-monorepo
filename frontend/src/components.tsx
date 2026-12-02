@@ -4,6 +4,7 @@ import * as Select from "@radix-ui/react-select";
 import { Check, ChevronDown, Crown, ExternalLink, X } from "lucide-react";
 import type { ReactNode } from "react";
 import type { Player } from "./playerCatalog";
+import PlayerWorldFinals from "./PlayerWorldFinals";
 
 export const rosterSource =
   "https://liquipedia.net/clashroyale/Clash_Royale_League/2026/World_Finals";
@@ -146,6 +147,7 @@ export function PlayerDialog({
               {player.qualification}
             </strong>
           </div>
+          <PlayerWorldFinals key={player.id} playerId={player.id} />
           <div className="dialog-sources">
             {player.source && <ExternalAnchor href={player.source}>Player source</ExternalAnchor>}
             {player.imageSource && (

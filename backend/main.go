@@ -236,6 +236,8 @@ func newRouter(config appConfig, key *rsa.PrivateKey) *gin.Engine {
 		c.JSON(http.StatusOK, result)
 	})
 
+	registerPlayerStats(r, config.DB)
+
 	api := r.Group("/api")
 	api.Use(func(c *gin.Context) { c.Header("Cache-Control", "no-store"); c.Next() })
 	api.Use(AuthMiddleware(&key.PublicKey))

@@ -831,6 +831,27 @@ main {
   color: #d3bf8c;
   font-weight: 500;
 }
+.profile-performance {
+  margin-top: 20px;
+  font-size: 13px;
+}
+.profile-performance h3 { margin: 0 0 10px; }
+.profile-performance-totals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
+  gap: 8px;
+  margin: 0 0 12px;
+}
+.profile-performance-totals div {
+  padding: 8px;
+  border: 1px solid #ffffff24;
+  border-radius: 6px;
+}
+.profile-performance-totals dt { color: #c3ccd9; }
+.profile-performance-totals dd { margin: 4px 0 0; font-weight: 700; color: #ffca57; }
+.profile-performance summary { cursor: pointer; }
+.profile-series { list-style: none; padding: 0; }
+.profile-series li { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; }
 .photo-note {
   font-size: 10px;
   line-height: 1.8;
