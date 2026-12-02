@@ -1,54 +1,84 @@
-import { useState, type DragEvent } from "react";
+import { useEffect, useState, type DragEvent } from "react";
 import { Plus, X } from "lucide-react";
 import { Link } from "react-router-dom";
-import { Flag, PlayerPortrait, players, type Player } from "./components";
+import { Flag, PlayerPortrait } from "./components";
+import type { Player } from "./playerCatalog";
 import type { League } from "./leagues";
+import { fetchRoster, putRoster } from "./rosters";
 import "./team-builder.css";
 
 const playerDragType = "application/x-royale-fantasy-player";
 const maxRosterSize = 4;
 
-function loadSavedRoster(storageKey: string): Player[] | null {
-  try {
-    const saved = localStorage.getItem(storageKey);
-    if (saved === null) return null;
+type RosterState = { roster: Player[]; editing: boolean };
 
-    const ids: unknown = JSON.parse(saved);
-    if (!Array.isArray(ids)) return null;
+export default function TeamBuilder({ league, players }: { league: League; players: Player[] }) {
+  const [rosterState, setRosterState] = useState<RosterState | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
-    const savedPlayers = [...new Set(ids)].flatMap((id) => {
-      const player = players.find((entry) => entry.id === id);
-      return player ? [player] : [];
-    }).slice(0, maxRosterSize);
-    return savedPlayers.length ? savedPlayers : null;
-  } catch {
-    return null;
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchRoster(league.id, controller.signal)
+      .then((ids) => {
+        if (controller.signal.aborted) return;
+        const roster = ids.map((id) => {
+          const player = players.find((entry) => entry.id === id);
+          // Don't drop a saved pick just because it isn't in this catalog build.
+          if (!player) throw new Error("A saved player is missing from this version of the catalog.");
+          return player;
+        });
+        setRosterState({ roster, editing: roster.length === 0 });
+      })
+      .catch((error: unknown) => {
+        if (!controller.signal.aborted) {
+          setLoadError(error instanceof Error ? error.message : "Couldn’t load your roster.");
+        }
+      });
+    return () => controller.abort();
+  }, [league.id, loadAttempt, players]);
+
+  if (!rosterState) {
+    return (
+      <div className="container catalog-field">
+        <Link to="/leagues" className="inline-link team-leagues-back">Back to leagues</Link>
+        {loadError ? (
+          <>
+            <p role="alert">{loadError}</p>
+            <button type="button" className="button button-outline" onClick={() => {
+              setLoadError(null);
+              setLoadAttempt((attempt) => attempt + 1);
+            }}>Retry</button>
+          </>
+        ) : <p role="status">Loading roster…</p>}
+      </div>
+    );
   }
-}
 
-export default function TeamBuilder({ userId, league }: { userId: string; league: League }) {
-  const storageKey = `royale-fantasy:roster:${userId}:league:${league.id}`;
-  const [{ roster, editing }, setRosterState] = useState(() => {
-    const savedRoster = loadSavedRoster(storageKey);
-    return { roster: savedRoster ?? [], editing: savedRoster === null };
-  });
-  const [saveError, setSaveError] = useState(false);
+  const { roster, editing } = rosterState;
+  const canEdit = editing && !saving;
   const rosterFull = roster.length >= maxRosterSize;
-  const emptySlots = editing ? maxRosterSize - roster.length : 0;
+  const emptySlots = editing ? Math.max(0, maxRosterSize - roster.length) : 0;
 
-  function saveRoster() {
+  async function saveRoster() {
+    if (!canEdit || roster.length === 0 || roster.length > maxRosterSize) return;
+    setSaving(true);
+    setSaveError(null);
     try {
-      localStorage.setItem(storageKey, JSON.stringify(roster.map((player) => player.id)));
-      setSaveError(false);
+      await putRoster(league.id, roster.map((player) => player.id));
       setRosterState({ roster, editing: false });
-    } catch {
-      setSaveError(true);
+    } catch (error: unknown) {
+      setSaveError(error instanceof Error ? error.message : "Couldn’t save your roster. Try again.");
+    } finally {
+      setSaving(false);
     }
   }
 
   function addPlayer(player: Player) {
     setRosterState((current) =>
-      !current.editing ||
+      !canEdit || !current?.editing ||
       current.roster.length >= maxRosterSize ||
       current.roster.some((entry) => entry.id === player.id)
         ? current
@@ -57,14 +87,14 @@ export default function TeamBuilder({ userId, league }: { userId: string; league
   }
 
   function removePlayer(player: Player) {
-    setRosterState((current) => current.editing
+    setRosterState((current) => canEdit && current?.editing
       ? { ...current, roster: current.roster.filter((entry) => entry.id !== player.id) }
       : current,
     );
   }
 
   function dropPlayer(event: DragEvent<HTMLElement>) {
-    if (!editing || rosterFull || !event.dataTransfer.types.includes(playerDragType)) return;
+    if (!canEdit || rosterFull || !event.dataTransfer.types.includes(playerDragType)) return;
     event.preventDefault();
     const playerId = event.dataTransfer.getData(playerDragType);
     const player = players.find((entry) => entry.id === playerId);
@@ -80,7 +110,7 @@ export default function TeamBuilder({ userId, league }: { userId: string; league
           className="team-roster"
           data-editing={editing}
           onDragOver={(event) => {
-            if (!editing || rosterFull || !event.dataTransfer.types.includes(playerDragType)) return;
+            if (!canEdit || rosterFull || !event.dataTransfer.types.includes(playerDragType)) return;
             event.preventDefault();
             event.dataTransfer.dropEffect = "move";
           }}
@@ -91,10 +121,10 @@ export default function TeamBuilder({ userId, league }: { userId: string; league
             <button
               type="button"
               className={`button button-small ${editing ? "team-save" : "button-gold"}`}
-              disabled={editing && roster.length === 0}
-              onClick={editing ? saveRoster : () => setRosterState({ roster, editing: true })}
+              disabled={saving || (editing && (roster.length === 0 || roster.length > maxRosterSize))}
+              onClick={editing ? () => void saveRoster() : () => setRosterState({ roster, editing: true })}
             >
-              {editing ? "Save" : "Edit"}
+              {saving ? "Saving…" : editing ? "Save" : "Edit"}
             </button>
           </div>
           {editing && (
@@ -104,7 +134,7 @@ export default function TeamBuilder({ userId, league }: { userId: string; league
                 : `Pick up to ${maxRosterSize} players. Click a card below or drag it here.`}
             </p>
           )}
-          {saveError && <p role="alert">Couldn’t save your team in this browser. Try again.</p>}
+          {saveError && <p role="alert">{saveError}</p>}
           <ul className="team-card-grid team-roster-cards" aria-label="Selected players">
             {roster.map((player) => (
               <li key={player.id}>
@@ -112,7 +142,7 @@ export default function TeamBuilder({ userId, league }: { userId: string; league
                   type="button"
                   className="team-roster-player"
                   aria-label={editing ? `Remove ${player.name} from team` : player.name}
-                  disabled={!editing}
+                  disabled={!canEdit}
                   onClick={() => removePlayer(player)}
                 >
                   <span className="team-roster-portrait"><PlayerPortrait player={player} /></span>
@@ -134,7 +164,7 @@ export default function TeamBuilder({ userId, league }: { userId: string; league
           <div className="team-card-grid">
             {players.map((player) => {
               const selected = roster.some((entry) => entry.id === player.id);
-              const canPick = editing && !rosterFull && !selected;
+              const canPick = canEdit && !rosterFull && !selected;
               return (
                 <article
                   className="player-card team-pool-card"
