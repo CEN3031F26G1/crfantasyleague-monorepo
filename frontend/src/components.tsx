@@ -76,6 +76,7 @@ export function PlayerPortrait({
 }
 
 export function Flag({ player }: { player: Player }) {
+  if (!player.countryCode) return null;
   return (
     <img
       className="flag"
@@ -146,7 +147,7 @@ export function PlayerDialog({
             </strong>
           </div>
           <div className="dialog-sources">
-            <ExternalAnchor href={player.source}>Player source</ExternalAnchor>
+            {player.source && <ExternalAnchor href={player.source}>Player source</ExternalAnchor>}
             {player.imageSource && (
               <ExternalAnchor href={player.imageSource}>
                 Photo source
