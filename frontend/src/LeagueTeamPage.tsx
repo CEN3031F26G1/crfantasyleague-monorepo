@@ -3,6 +3,7 @@ import { Link, Navigate, useParams } from "react-router-dom";
 import { useAuth } from "./auth";
 import { fetchJoinedLeagues, type League } from "./leagues";
 import TeamBuilder from "./TeamBuilder";
+import { PlayerCatalogStatus, type PlayerCatalog } from "./playerCatalog";
 
 type LeagueLookup =
   | { status: "loading" }
@@ -10,7 +11,7 @@ type LeagueLookup =
   | { status: "not-joined" }
   | { status: "error"; message: string };
 
-function LeagueTeam({ leagueId, userId }: { leagueId: string; userId: string }) {
+function LeagueTeam({ leagueId, catalog }: { leagueId: string; catalog: PlayerCatalog }) {
   const [lookup, setLookup] = useState<LeagueLookup>({ status: "loading" });
 
   useEffect(() => {
@@ -36,7 +37,14 @@ function LeagueTeam({ leagueId, userId }: { leagueId: string; userId: string }) 
   }
 
   if (lookup.status === "found") {
-    return <TeamBuilder userId={userId} league={lookup.league} />;
+    return catalog.players ? (
+      <TeamBuilder league={lookup.league} players={catalog.players} />
+    ) : (
+      <div className="container catalog-field">
+        <Link to="/leagues" className="inline-link team-leagues-back">Back to leagues</Link>
+        <PlayerCatalogStatus {...catalog} />
+      </div>
+    );
   }
 
   return (
@@ -51,7 +59,7 @@ function LeagueTeam({ leagueId, userId }: { leagueId: string; userId: string }) 
   );
 }
 
-export default function LeagueTeamPage() {
+export default function LeagueTeamPage({ catalog }: { catalog: PlayerCatalog }) {
   const { leagueId } = useParams<"leagueId">();
   const { user, loading } = useAuth();
 
@@ -59,5 +67,5 @@ export default function LeagueTeamPage() {
   if (!user) return <Navigate to="/login" replace />;
   if (!leagueId) return <Navigate to="/leagues" replace />;
 
-  return <LeagueTeam key={`${user.userID}:${leagueId}`} userId={user.userID} leagueId={leagueId} />;
+  return <LeagueTeam key={`${user.userID}:${leagueId}`} leagueId={leagueId} catalog={catalog} />;
 }
