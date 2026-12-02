@@ -60,7 +60,7 @@ The frontend checks the session on load, window focus, and once per minute, and 
 - `/login`: Discord sign-in and friendly OAuth cancellation/failure handling.
 - Other routes: a small 404 page.
 
-The Team Builder uses authenticated `GET` and `PUT /api/leagues/:id/roster`. The API uses catalog player IDs (for example, `pedro`), verifies league membership, and stores one roster per account per league. Old browser-only rosters are left untouched and are not imported. Automatic scoring and standings are not wired into the app.
+The Team Builder uses authenticated `GET` and `PUT /api/leagues/:id/roster`. The API uses catalog player IDs (for example, `pedro`), verifies league membership, and stores one roster per account per league. Old browser-only rosters are left untouched and are not imported. The standings page displays a World Finals replay using the current rosters. Live team scoring from historical roster snapshots is not automated.
 
 A private league is hidden from public discovery. Its owner can copy the case-sensitive invite code from My Leagues. An authenticated player can submit it to `POST /api/leagues/join-by-invite`; the server enforces the league’s member limit. No frontend environment flags are needed.
 
@@ -79,7 +79,13 @@ go run ./cmd/import_players data/players.json
 go run ./cmd/import_results data/crl-2026-world-finals.json
 ```
 
-The [World Finals results seed](../backend/data/crl-2026-world-finals.json) uses [DeckBeacon's published bracket and game-deck recap](https://www.deckbeacon.app/events/crl-2026-world-finals-decks). It covers November 6–8, 2026, and treats a **bracket series**, not an individual game, as a match. PostgreSQL stores the series result and games won for each player. Tower stats aren’t part of the app’s schema or scoring rules. On older databases, the non-destructive startup migration leaves any legacy tower columns and values intact and disables their zero defaults. This seed does not expose stats in profiles or calculate fantasy points.
+The [World Finals results seed](../backend/data/crl-2026-world-finals.json) uses [DeckBeacon's published bracket and game-deck recap](https://www.deckbeacon.app/events/crl-2026-world-finals-decks). It covers November 6–8, 2026, and treats a **bracket series**, not an individual game, as a match. PostgreSQL stores the series result and games won for each player. Tower stats aren’t part of the app’s schema or scoring rules. On older databases, the non-destructive startup migration leaves any legacy tower columns and values intact and disables their zero defaults. This seed does not expose stats in profiles or calculate fantasy points automatically.
+
+### World Finals scoring demo
+
+1. Start the Go server to import the results. In My Leagues, join the same league from two accounts and save two different rosters.
+2. In a second terminal, run `go run ./cmd/score_world_finals` from `backend/` with the same `DATABASE_URL`. The **demo** defaults are 10 points per series win, 0 per loss, and 3 per draw; override with `-win`, `-loss`, and `-draw` if needed.
+3. Open **Standings** for the league. The World Finals replay sums the scored players on each current saved roster. Changing a roster changes the replay; it does not change any historical roster snapshot or team-score record.
 
 Put approved images in `frontend/public/players/` and update the verification date in `frontend/src/components.tsx` and source documentation. Keep `image` and `imageSource` null when no verified image is available.
 
