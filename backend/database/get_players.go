@@ -1,4 +1,3 @@
-
 package database
 
 import (
@@ -14,16 +13,17 @@ func GetPlayers(ctx context.Context, db *pgxpool.Pool) ([]Player, error) {
 			id,
 			external_id,
 			name,
-			country,
-			country_code,
-			qualification,
-			route,
-			bio,
-			image_url,
-			source_url,
-			image_source_url
+			COALESCE(country, ''),
+			COALESCE(country_code, ''),
+			COALESCE(qualification, ''),
+			COALESCE(route, ''),
+			COALESCE(bio, ''),
+			COALESCE(image_url, ''),
+			COALESCE(source_url, ''),
+			COALESCE(image_source_url, '')
 		FROM players
-		ORDER BY name
+		WHERE external_id <> ''
+		ORDER BY name, external_id
 	`
 
 	rows, err := db.Query(ctx, query)

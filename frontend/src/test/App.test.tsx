@@ -4,7 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 import App from "../App";
 import { AuthProvider } from "../auth";
-import { players } from "../components";
+import players from "../../../backend/data/players.json";
 
 type TestLeague = {
   id: string;
@@ -18,9 +18,11 @@ function mount(
   signedIn = false,
   leagues: TestLeague[] = [],
   publicLeagues: TestLeague[] = [],
+  savedRosters = new Map<string, string[]>(),
 ) {
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
+    if (url === "/api/players") return Response.json(players);
     if (url === "/auth/logout") return new Response(null, { status: 204 });
     if (url === "/api/leagues/public") {
       if (!signedIn) return new Response(null, { status: 401 });
@@ -46,6 +48,20 @@ function mount(
       const joinedLeague = { ...league, memberCount: league.memberCount + 1 };
       leagues.unshift(joinedLeague);
       return Response.json(joinedLeague);
+    }
+    const rosterMatch = url.match(/^\/api\/leagues\/(\d+)\/roster$/);
+    if (rosterMatch) {
+      if (!signedIn) return new Response(null, { status: 401 });
+      const leagueId = rosterMatch[1];
+      if (!leagues.some((league) => league.id === leagueId)) {
+        return new Response(null, { status: 404 });
+      }
+      if (init?.method === "PUT") {
+        const { playerIds } = JSON.parse(String(init.body)) as { playerIds: string[] };
+        savedRosters.set(leagueId, playerIds);
+        return new Response(null, { status: 204 });
+      }
+      return Response.json({ playerIds: savedRosters.get(leagueId) ?? [] });
     }
     if (url === "/api/leagues") {
       if (!signedIn) return new Response(null, { status: 401 });
@@ -104,11 +120,14 @@ describe("public frontend", () => {
     expect(footer.getByRole("link", { name: "Royale Fantasy home" })).toHaveAttribute("href", "/");
   });
 
-  it("shows all 16 sourced qualifiers without signing in", () => {
-    mount("/players");
+  it("fetches all 16 sourced qualifiers without signing in", async () => {
+    const { fetchMock } = mount("/players");
     expect(
-      screen.getAllByRole("button", { name: /Player profile/ }),
+      await screen.findAllByRole("button", { name: /Player profile/ }),
     ).toHaveLength(16);
+    expect(fetchMock).toHaveBeenCalledWith("/api/players", expect.objectContaining({
+      signal: expect.any(AbortSignal),
+    }));
     expect(new Set(players.map((p) => p.id)).size).toBe(16);
     for (const player of players) {
       expect(
@@ -121,7 +140,7 @@ describe("public frontend", () => {
   it("filters by player and country, supports an empty state, and clears filters", async () => {
     mount("/players");
     const user = userEvent.setup();
-    const input = screen.getByRole("searchbox");
+    const input = await screen.findByRole("searchbox");
     await user.type(input, "Japan");
     expect(
       screen.getAllByRole("button", { name: /Player profile/ }),
@@ -137,10 +156,10 @@ describe("public frontend", () => {
     ).toHaveLength(16);
   });
 
-  it("supports shareable qualification filters", () => {
+  it("supports shareable qualification filters", async () => {
     mount("/players?route=champions-cup");
     expect(
-      screen.getAllByRole("button", { name: /Player profile/ }),
+      await screen.findAllByRole("button", { name: /Player profile/ }),
     ).toHaveLength(2);
     expect(screen.getByRole("heading", { name: "Hermit" })).toBeInTheDocument();
     expect(
@@ -151,7 +170,7 @@ describe("public frontend", () => {
   it("opens a player profile with initials and sources when no photo is available", async () => {
     mount("/players?q=Hermit");
     const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: /Player profile/ }));
+    await user.click(await screen.findByRole("button", { name: /Player profile/ }));
     const dialog = screen.getByRole("dialog", { name: "Hermit" });
     expect(within(dialog).getByText("H")).toBeInTheDocument();
     expect(within(dialog).queryByText(/A verified profile image is not available/)).toBeNull();
@@ -160,6 +179,28 @@ describe("public frontend", () => {
     ).toHaveAttribute("href", expect.stringContaining("liquipedia.net"));
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("retries a failed catalog request and displays the server's player list", async () => {
+    const user = userEvent.setup();
+    let catalogRequests = 0;
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input) !== "/api/players") return new Response(null, { status: 401 });
+      if (++catalogRequests === 1) return new Response(null, { status: 503 });
+      return Response.json([players[0]]);
+    }));
+    render(
+      <MemoryRouter initialEntries={["/players"]}>
+        <AuthProvider>
+          <App />
+        </AuthProvider>
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn’t load the player catalog");
+    await user.click(screen.getByRole("button", { name: "Retry" }));
+    expect(await screen.findAllByRole("button", { name: /Player profile/ })).toHaveLength(1);
+    expect(screen.getByText(/of 1 players/)).toBeInTheDocument();
   });
 
   it("uses the actual backend OAuth entry point and displays cancellation errors", () => {
@@ -231,7 +272,10 @@ describe("authentication UI", () => {
 
   it("only shows a failed session check when the visitor goes to sign in", async () => {
     const user = userEvent.setup();
-    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input) === "/api/players") return Response.json(players);
+      throw new Error("auth service offline");
+    }));
     render(
       <MemoryRouter initialEntries={["/"]}>
         <AuthProvider>
@@ -302,8 +346,7 @@ describe("league creation", () => {
     );
     const user = userEvent.setup();
 
-    await screen.findByRole("heading", { name: "Explore public leagues" });
-    await user.click(screen.getByRole("button", { name: "Join Open Arena" }));
+    await user.click(await screen.findByRole("button", { name: "Join Open Arena" }));
 
     expect(await screen.findByText("Open Arena joined.")).toBeInTheDocument();
     expect(screen.getByText("3 of 4 members")).toBeInTheDocument();
@@ -326,7 +369,6 @@ describe("league creation", () => {
 
 describe("league team builder", () => {
   it("caps the roster at four players and lets a new player replace a pick", async () => {
-    localStorage.clear();
     const user = userEvent.setup();
     mount("/leagues/42/team", true, [
       { id: "42", name: "Test League", maxMembers: 8, memberCount: 3 },
@@ -352,19 +394,25 @@ describe("league team builder", () => {
     expect(picks.getAllByRole("button", { name: /^Remove/ })).toHaveLength(4);
   });
 
-  it("opens from a joined league and keeps each league's roster separate", async () => {
-    localStorage.clear();
+  it("saves via the API and loads each league's own roster after remounting", async () => {
     const user = userEvent.setup();
-    mount("/leagues", true, [], [
+    const leagues: TestLeague[] = [];
+    const savedRosters = new Map<string, string[]>();
+    const { fetchMock, unmount } = mount("/leagues", true, leagues, [
       { id: "1", name: "Crown Club", maxMembers: 8, memberCount: 3 },
       { id: "2", name: "Friendly Battles", maxMembers: 6, memberCount: 2 },
-    ]);
+    ], savedRosters);
 
     await user.click(await screen.findByRole("button", { name: "Join Crown Club" }));
     await user.click(await screen.findByRole("link", { name: "Build your team in Crown Club" }));
     expect(await screen.findByRole("heading", { name: "Crown Club roster" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Add Pedro to team" }));
     await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByRole("button", { name: "Edit" })).toBeEnabled();
+    expect(fetchMock).toHaveBeenCalledWith("/api/leagues/1/roster", expect.objectContaining({
+      method: "PUT",
+      body: JSON.stringify({ playerIds: ["pedro"] }),
+    }));
 
     await user.click(screen.getByRole("link", { name: "Back to leagues" }));
     await user.click(await screen.findByRole("button", { name: "Join Friendly Battles" }));
@@ -373,13 +421,50 @@ describe("league team builder", () => {
     expect(friendRoster.getByRole("button", { name: "Save" })).toBeDisabled();
     await user.click(screen.getByRole("button", { name: "Add Mugi to team" }));
     await user.click(friendRoster.getByRole("button", { name: "Save" }));
+    expect(await friendRoster.findByRole("button", { name: "Edit" })).toBeEnabled();
 
-    await user.click(screen.getByRole("link", { name: "Back to leagues" }));
-    await user.click(await screen.findByRole("link", { name: "Build your team in Crown Club" }));
+    unmount();
+    mount("/leagues/1/team", true, leagues, [], savedRosters);
     const crownRoster = within(await screen.findByRole("region", { name: "Crown Club roster" }));
     expect(crownRoster.getByRole("button", { name: "Edit" })).toBeEnabled();
     expect(crownRoster.getByText("Pedro")).toBeInTheDocument();
     expect(crownRoster.queryByText("Mugi")).toBeNull();
+  });
+
+  it("keeps edits when the server rejects a save", async () => {
+    const user = userEvent.setup();
+    const { fetchMock } = mount("/leagues/42/team", true, [
+      { id: "42", name: "Test League", maxMembers: 8, memberCount: 3 },
+    ]);
+    await user.click(await screen.findByRole("button", { name: "Add Pedro to team" }));
+    fetchMock.mockResolvedValueOnce(Response.json({ error: "Player not available" }, { status: 400 }));
+
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Player not available");
+    expect(screen.getByRole("button", { name: "Remove Pedro from team" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
+  });
+
+  it("blocks editing when loading fails and lets the user retry", async () => {
+    const user = userEvent.setup();
+    const { fetchMock } = mount("/leagues/42/team", true, [
+      { id: "42", name: "Test League", maxMembers: 8, memberCount: 3 },
+    ], [], new Map([["42", ["pedro"]]]));
+    const fetch = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (input, init) => {
+      if (String(input) === "/api/leagues/42/roster") {
+        fetchMock.mockImplementation(fetch);
+        return new Response(null, { status: 500 });
+      }
+      return fetch(input, init);
+    });
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn’t load your roster");
+    expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Retry" }));
+    const roster = within(await screen.findByRole("region", { name: "Test League roster" }));
+    expect(roster.getByText("Pedro")).toBeVisible();
+    expect(roster.getByRole("button", { name: "Edit" })).toBeEnabled();
   });
 
   it("does not open the builder for a league the user has not joined", async () => {
