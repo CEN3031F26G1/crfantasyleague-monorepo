@@ -22,7 +22,7 @@ function mount(
 ) {
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
-    if (url === "/api/player-catalog") return Response.json(players);
+    if (url === "/api/players") return Response.json(players);
     if (url === "/auth/logout") return new Response(null, { status: 204 });
     if (url === "/api/leagues/public") {
       if (!signedIn) return new Response(null, { status: 401 });
@@ -125,7 +125,7 @@ describe("public frontend", () => {
     expect(
       await screen.findAllByRole("button", { name: /Player profile/ }),
     ).toHaveLength(16);
-    expect(fetchMock).toHaveBeenCalledWith("/api/player-catalog", expect.objectContaining({
+    expect(fetchMock).toHaveBeenCalledWith("/api/players", expect.objectContaining({
       signal: expect.any(AbortSignal),
     }));
     expect(new Set(players.map((p) => p.id)).size).toBe(16);
@@ -185,7 +185,7 @@ describe("public frontend", () => {
     const user = userEvent.setup();
     let catalogRequests = 0;
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
-      if (String(input) !== "/api/player-catalog") return new Response(null, { status: 401 });
+      if (String(input) !== "/api/players") return new Response(null, { status: 401 });
       if (++catalogRequests === 1) return new Response(null, { status: 503 });
       return Response.json([players[0]]);
     }));
@@ -273,7 +273,7 @@ describe("authentication UI", () => {
   it("only shows a failed session check when the visitor goes to sign in", async () => {
     const user = userEvent.setup();
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
-      if (String(input) === "/api/player-catalog") return Response.json(players);
+      if (String(input) === "/api/players") return Response.json(players);
       throw new Error("auth service offline");
     }));
     render(
@@ -346,8 +346,7 @@ describe("league creation", () => {
     );
     const user = userEvent.setup();
 
-    await screen.findByRole("heading", { name: "Explore public leagues" });
-    await user.click(screen.getByRole("button", { name: "Join Open Arena" }));
+    await user.click(await screen.findByRole("button", { name: "Join Open Arena" }));
 
     expect(await screen.findByText("Open Arena joined.")).toBeInTheDocument();
     expect(screen.getByText("3 of 4 members")).toBeInTheDocument();

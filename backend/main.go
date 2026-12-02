@@ -199,11 +199,7 @@ func newRouter(config appConfig, key *rsa.PrivateKey) *gin.Engine {
 		c.Status(http.StatusNoContent)
 	})
 
-	r.GET("/api/player-catalog", func(c *gin.Context) {
-		c.Data(http.StatusOK, "application/json; charset=utf-8", playerCatalogJSON)
-	})
-
-	//Retrieve professional players
+	// List the imported player catalog from PostgreSQL.
 	r.GET("/api/players", func(c *gin.Context) {
 		players, err := database.GetPlayers(
 			c.Request.Context(),

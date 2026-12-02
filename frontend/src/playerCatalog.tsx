@@ -20,7 +20,7 @@ export function usePlayerCatalog() {
 
   useEffect(() => {
     const controller = new AbortController();
-    fetch("/api/player-catalog", { signal: controller.signal })
+    fetch("/api/players", { signal: controller.signal })
       .then(async (response) => {
         if (!response.ok) throw new Error("Catalog request failed");
         const data: unknown = await response.json();
