@@ -25,6 +25,9 @@ function mount(
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     if (url === "/api/players") return Response.json(players);
+    if (/^\/api\/players\/[^/]+\/stats$/.test(url)) {
+      return Response.json({ wins: 0, losses: 0, draws: 0, series: [] });
+    }
     if (url === "/auth/logout") return new Response(null, { status: 204 });
     if (url === "/api/leagues/public") {
       if (!signedIn) return new Response(null, { status: 401 });
@@ -184,6 +187,28 @@ describe("public frontend", () => {
     ).toHaveAttribute("href", expect.stringContaining("liquipedia.net"));
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("shows World Finals results and fantasy points in a public player profile", async () => {
+    const user = userEvent.setup();
+    const path = "/api/players/mohamed-light/stats";
+    const { fetchMock } = mount("/players?q=Mohamed%20Light");
+    const fetchOther = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (input, init) => String(input) === path
+      ? Response.json({
+          wins: 1, losses: 0, draws: 0, gamesWon: 3, fantasyPoints: 10,
+          series: [{ id: "grand-final", result: "win", opponent: "Pedro", gamesWon: 3, gamesLost: 1, fantasyPoints: 10 }],
+        })
+      : fetchOther(input, init));
+
+    await user.click(await screen.findByRole("button", { name: "Player profile: Mohamed Light" }));
+    const performance = within(await screen.findByRole("region", { name: "World Finals performance" }));
+    expect(await performance.findByText("1–0–0")).toBeVisible();
+    expect(performance.getByText("Fantasy points")).toBeVisible();
+    expect(performance.getByText("10")).toBeVisible();
+    await user.click(performance.getByText("Series results (1)"));
+    expect(performance.getByText("Win vs Pedro: 3–1")).toBeVisible();
+    expect(performance.getByText("10 pts")).toBeVisible();
   });
 
   it("retries a failed catalog request and displays the server's player list", async () => {
