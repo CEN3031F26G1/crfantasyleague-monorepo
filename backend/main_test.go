@@ -75,10 +75,11 @@ func (store *memoryLeagueStore) CreateLeague(
 	name string,
 	maxMembers int32,
 	ownerID string,
+	isPrivate bool,
 ) (database.League, error) {
 	store.ownerID = ownerID
 	league := database.League{
-		ID: "42", Name: name, MaxMembers: maxMembers, MemberCount: 1,
+		ID: "42", Name: name, MaxMembers: maxMembers, MemberCount: 1, IsPrivate: isPrivate,
 	}
 	store.leagues = append([]database.League{league}, store.leagues...)
 	return league, nil
@@ -110,6 +111,10 @@ func (store *memoryLeagueStore) JoinPublicLeague(
 			return league, nil
 		}
 	}
+	return database.League{}, database.ErrLeagueNotFound
+}
+
+func (store *memoryLeagueStore) JoinLeagueByInvite(context.Context, string, string) (database.League, error) {
 	return database.League{}, database.ErrLeagueNotFound
 }
 

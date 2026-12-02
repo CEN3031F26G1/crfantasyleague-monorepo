@@ -280,6 +280,7 @@ func newRouter(config appConfig, key *rsa.PrivateKey) *gin.Engine {
 		var input struct {
 			Name       string `json:"name"`
 			MaxMembers int32  `json:"maxMembers"`
+			IsPrivate  bool   `json:"isPrivate"`
 		}
 		if err := c.ShouldBindJSON(&input); err != nil {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "Provide a league name and member limit"})
@@ -299,6 +300,7 @@ func newRouter(config appConfig, key *rsa.PrivateKey) *gin.Engine {
 			input.Name,
 			input.MaxMembers,
 			c.GetString("userID"),
+			input.IsPrivate,
 		)
 		if err != nil {
 			log.Printf("Failed to create league: %v", err)
@@ -326,22 +328,51 @@ func newRouter(config appConfig, key *rsa.PrivateKey) *gin.Engine {
 			leagueID,
 			c.GetString("userID"),
 		)
-		switch {
-		case errors.Is(err, database.ErrLeagueNotFound), errors.Is(err, database.ErrPrivateLeague):
-			c.JSON(http.StatusNotFound, gin.H{"error": "Public league not found"})
-		case errors.Is(err, database.ErrAlreadyMember):
-			c.JSON(http.StatusConflict, gin.H{"error": "You have already joined this league"})
-		case errors.Is(err, database.ErrLeagueFull):
-			c.JSON(http.StatusConflict, gin.H{"error": "This league is full"})
-		case err != nil:
-			log.Printf("Failed to join public league: %v", err)
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "Could not join league"})
-		default:
-			c.JSON(http.StatusOK, league)
+		respondLeagueJoin(c, league, err, "Public league not found")
+	})
+	api.POST("/leagues/join-by-invite", func(c *gin.Context) {
+		if !trustedBrowserRequest(c, frontend) {
+			c.AbortWithStatus(http.StatusForbidden)
+			return
 		}
+		var input struct {
+			InviteCode string `json:"inviteCode"`
+		}
+		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 4096)
+		if err := c.ShouldBindJSON(&input); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Provide an invite code."})
+			return
+		}
+		code := strings.TrimSpace(input.InviteCode)
+		if code == "" || len(code) > 128 {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Provide an invite code."})
+			return
+		}
+		if config.Leagues == nil {
+			c.JSON(http.StatusServiceUnavailable, gin.H{"error": "League storage is unavailable"})
+			return
+		}
+		league, err := config.Leagues.JoinLeagueByInvite(c.Request.Context(), code, c.GetString("userID"))
+		respondLeagueJoin(c, league, err, "Invalid invite code.")
 	})
 	registerLeagueRosterRoutes(api, config.Rosters, frontend)
 	return r
+}
+
+func respondLeagueJoin(c *gin.Context, league database.League, err error, notFound string) {
+	switch {
+	case errors.Is(err, database.ErrLeagueNotFound), errors.Is(err, database.ErrPrivateLeague):
+		c.JSON(http.StatusNotFound, gin.H{"error": notFound})
+	case errors.Is(err, database.ErrAlreadyMember):
+		c.JSON(http.StatusConflict, gin.H{"error": "You have already joined this league"})
+	case errors.Is(err, database.ErrLeagueFull):
+		c.JSON(http.StatusConflict, gin.H{"error": "This league is full"})
+	case err != nil:
+		log.Printf("Failed to join league: %v", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Could not join league"})
+	default:
+		c.JSON(http.StatusOK, league)
+	}
 }
 
 func envOr(key, fallback string) string {
